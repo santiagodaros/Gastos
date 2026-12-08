@@ -1,0 +1,107 @@
+import { useMemo, useState } from "react";
+import { gastosApi, cuotasApi } from "../../api_client";
+import { hoyISO, mesDeImpacto, nombreMes, parseISO, resumenDeCompra } from "../../lib/ciclo";
+import { useToast } from "../Toast";
+import { ars } from "./format";
+import type { GxData } from "./useGx";
+
+/** Hoja de carga rápida: "3500 café" y listo. Calcula sola a qué mes de cobro impacta. */
+export default function QuickSheet({ gx, onClose, onSaved }: { gx: GxData; onClose: () => void; onSaved: () => void }) {
+  const toast = useToast();
+  const [txt, setTxt] = useState("");
+  const [usd, setUsd] = useState(false);
+  const [cat, setCat] = useState<string>("");
+  const [medio, setMedio] = useState<"efectivo" | "debito" | number>("debito"); // número = id tarjeta crédito
+  const [cuotas, setCuotas] = useState(1);
+  const [fecha, setFecha] = useState(hoyISO());
+  const [saving, setSaving] = useState(false);
+
+  const creditos = gx.tarjetas.filter((t) => t.activa && !/d[eé]bito/i.test(t.tipo));
+  const tarjeta = typeof medio === "number" ? gx.tarjetas.find((t) => t.id === medio) : undefined;
+
+  // "3500 café" · "1.250,50 uber" · "café 3500"
+  const parsed = useMemo(() => {
+    const m = txt.match(/(\d[\d.,]*)/);
+    if (!m) return { monto: 0, nombre: txt.trim() };
+    let raw = m[1];
+    if (/,\d{1,2}$/.test(raw)) raw = raw.replace(/\./g, "").replace(",", ".");
+    else raw = raw.replace(/[.,]/g, "");
+    return { monto: Number(raw) || 0, nombre: txt.replace(m[1], "").trim() };
+  }, [txt]);
+
+  const impacto = useMemo(() => mesDeImpacto(parseISO(fecha), tarjeta), [fecha, tarjeta]);
+  const venc = tarjeta?.dia_cierre && tarjeta.dia_vencimiento
+    ? resumenDeCompra(parseISO(fecha), tarjeta.dia_cierre, tarjeta.dia_vencimiento) : null;
+  const categoria = cat || gx.categorias.find((c) => c.nombre === "Otros")?.nombre || gx.categorias[0]?.nombre || "Otros";
+  const moneda = usd ? "USD" : "ARS";
+  const puedeGuardar = parsed.monto > 0 && parsed.nombre.length > 0 && !saving;
+
+  async function guardar() {
+    setSaving(true);
+    try {
+      const nombre = parsed.nombre.charAt(0).toUpperCase() + parsed.nombre.slice(1);
+      if (tarjeta && cuotas > 1) {
+        await cuotasApi.create({
+          nombre, monto_cuota: Math.round((parsed.monto / cuotas) * 100) / 100, cuota_actual: 1, total_cuotas: cuotas,
+          mes_inicio: impacto.mes, anio_inicio: impacto.anio, activa: 1, moneda, tarjeta_id: tarjeta.id, categoria, nota: null,
+        });
+      } else {
+        await gastosApi.create({
+          mes: impacto.mes, anio: impacto.anio, nombre, monto: parsed.monto, categoria, moneda, nota: null, fecha,
+          tarjeta_id: tarjeta?.id ?? null, verificado: false,
+          medio: typeof medio === "number" ? "credito" : medio, comprobante_url: null,
+        });
+      }
+      toast.success(`Guardado en ${nombreMes(impacto.mes)}`);
+      onSaved();
+    } catch (e) { toast.error(e instanceof Error ? e.message : "No se pudo guardar"); setSaving(false); }
+  }
+
+  return (
+    <div className="gx-sheet-bg" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="gx-sheet" role="dialog" aria-label="Cargar gasto">
+        <div className="gx-row"><h3 className="gx-grow">Nuevo gasto</h3>
+          <button className="gx-chip" onClick={() => setUsd((u) => !u)}>{usd ? "US$" : "ARS"}</button></div>
+        <input className="gx-amount" autoFocus inputMode="text" placeholder="3500 café" value={txt}
+          onChange={(e) => setTxt(e.target.value)} onKeyDown={(e) => e.key === "Enter" && puedeGuardar && guardar()} />
+        <div className="gx-mute" style={{ marginTop: 6 }}>{parsed.monto > 0 ? <b>{usd ? `US$${parsed.monto}` : ars(parsed.monto)}</b> : "Escribí monto y detalle"} {parsed.nombre && `· ${parsed.nombre}`}</div>
+
+        <div className="gx-lbl">Medio</div>
+        <div className="gx-chips" style={{ marginTop: 6 }}>
+          <button className={`gx-chip ${medio === "debito" ? "on" : ""}`} onClick={() => { setMedio("debito"); setCuotas(1); }}>Débito</button>
+          <button className={`gx-chip ${medio === "efectivo" ? "on" : ""}`} onClick={() => { setMedio("efectivo"); setCuotas(1); }}>Efectivo</button>
+          {creditos.map((t) => <button key={t.id} className={`gx-chip ${medio === t.id ? "on" : ""}`} onClick={() => setMedio(t.id)}>💳 {t.nombre}</button>)}
+        </div>
+
+        <div className="gx-lbl">Categoría</div>
+        <div className="gx-chips" style={{ marginTop: 6 }}>
+          {gx.categorias.map((c) => <button key={c.id} className={`gx-chip ${categoria === c.nombre ? "on" : ""}`} onClick={() => setCat(c.nombre)}>{c.nombre}</button>)}
+        </div>
+
+        {tarjeta && (
+          <>
+            <div className="gx-lbl">Cuotas</div>
+            <div className="gx-step" style={{ margin: "6px 0" }}>
+              <button onClick={() => setCuotas((n) => Math.max(1, n - 1))}>−</button>
+              <b>{cuotas === 1 ? "1 pago" : `${cuotas} cuotas`}</b>
+              <button onClick={() => setCuotas((n) => Math.min(24, n + 1))}>+</button>
+              {cuotas > 1 && parsed.monto > 0 && <span className="gx-mute">de {ars(parsed.monto / cuotas)}</span>}
+            </div>
+          </>
+        )}
+
+        <div className="gx-lbl">Fecha</div>
+        <input className="gx-field" type="date" value={fecha} onChange={(e) => setFecha(e.target.value || hoyISO())} />
+
+        <div className={`gx-note ${tarjeta && !venc ? "amber" : ""}`}>
+          {tarjeta
+            ? venc
+              ? <>Entra al resumen que cierra el {venc.cierre.getDate()}/{venc.cierre.getMonth() + 1} y vence el {venc.vencimiento.getDate()}/{venc.vencimiento.getMonth() + 1} → lo pagás con el cobro de <b>{nombreMes(impacto.mes)}</b>.</>
+              : <>Esta tarjeta no tiene cierre/vencimiento cargados: lo cuento en el ciclo de la compra (<b>{nombreMes(impacto.mes)}</b>).</>
+            : <>Descuenta de <b>{nombreMes(impacto.mes)}</b> (mes de cobro).</>}
+        </div>
+        <button className="gx-btn" disabled={!puedeGuardar} onClick={guardar}>{saving ? "Guardando…" : "Guardar"}</button>
+      </div>
+    </div>
+  );
+}

@@ -62,7 +62,7 @@ export function getActiveFijosForMonth(
 
 // ─── Cuotas ──────────────────────────────────────────────────────────────────
 
-function cuotaEnMes(c: Cuota, anio: number, mes: number): number {
+export function cuotaEnMes(c: Cuota, anio: number, mes: number): number {
   const n =
     c.cuota_actual + (anio - c.anio_inicio) * 12 + (mes - c.mes_inicio);
   if (n < 1 || n > c.total_cuotas) return 0;

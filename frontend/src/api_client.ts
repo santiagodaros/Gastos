@@ -5,6 +5,7 @@
  */
 
 import { supabase } from "./lib/supabase";
+import { cicloDe, parseISO } from "./lib/ciclo";
 import { compressImage } from "./lib/comprobante";
 import {
   getCotizacionDolar,
@@ -87,6 +88,8 @@ export interface Tarjeta {
   tipo: string;
   ultimos_4: string;
   activa: number;
+  dia_cierre?: number | null;       // día del mes en que cierra el resumen
+  dia_vencimiento?: number | null;  // día del mes en que vence
 }
 export type TarjetaCreate = Omit<Tarjeta, "id">;
 
@@ -490,6 +493,10 @@ export const ingresosApi = {
 
 export const tarjetasApi = {
   list: async (): Promise<Tarjeta[]> => {
+    const full = await supabase
+      .from("tarjetas").select("id, nombre, tipo, ultimos_4, activa, dia_cierre, dia_vencimiento").order("nombre");
+    if (!full.error) return (full.data ?? []) as Tarjeta[];
+    // columnas de cierre/vencimiento sin crear todavía (falta supabase/ciclo.sql)
     const { data, error } = await supabase
       .from("tarjetas").select("id, nombre, tipo, ultimos_4, activa").order("nombre");
     return ok(data, error, []);
@@ -890,7 +897,8 @@ async function ahorroPorMes(rateFor: (anio: number, mes: number) => number): Pro
   if (error) return out;
   type Row = { monto: number; fecha: string; metas_ahorro: { moneda: string } | { moneda: string }[] | null };
   for (const d of (data ?? []) as unknown as Row[]) {
-    const [y, m] = d.fecha.split("-").map(Number);
+    // el mes de un depósito es su mes de cobro (no el calendario)
+    const { anio: y, mes: m } = cicloDe(parseISO(d.fecha));
     const meta = Array.isArray(d.metas_ahorro) ? d.metas_ahorro[0] : d.metas_ahorro;
     const ars = meta?.moneda === "USD" ? d.monto * rateFor(y, m) : d.monto;
     out.set(`${y}-${m}`, (out.get(`${y}-${m}`) ?? 0) + ars);
@@ -924,6 +932,44 @@ export const posicionesApi = {
 
   delete: async (id: number) => {
     const { error } = await supabase.from("posiciones").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+    return { deleted: true };
+  },
+};
+
+// ─── Sobres (presupuestos mensuales por categoría) ────────────────────────────
+
+export interface Sobre {
+  id: number;
+  nombre: string;
+  categoria: string;      // categoría de gastos que consume el sobre
+  monto: number;          // tope por mes de cobro
+  moneda: string;
+  orden: number;
+}
+export type SobreCreate = Omit<Sobre, "id">;
+
+export const sobresApi = {
+  list: async (): Promise<Sobre[]> => {
+    const { data, error } = await supabase
+      .from("sobres").select("id, nombre, categoria, monto, moneda, orden").order("orden").order("id");
+    if (error) return []; // tabla sin crear → sin sobres
+    return (data ?? []) as Sobre[];
+  },
+  create: async (body: SobreCreate): Promise<Sobre> => {
+    const { data, error } = await supabase
+      .from("sobres").insert({ ...body, user_id: await uid() })
+      .select("id, nombre, categoria, monto, moneda, orden").single();
+    return ok(data, error);
+  },
+  update: async (id: number, body: Partial<SobreCreate>): Promise<Sobre> => {
+    const { data, error } = await supabase
+      .from("sobres").update(body).eq("id", id)
+      .select("id, nombre, categoria, monto, moneda, orden").single();
+    return ok(data, error);
+  },
+  delete: async (id: number) => {
+    const { error } = await supabase.from("sobres").delete().eq("id", id);
     if (error) throw new Error(error.message);
     return { deleted: true };
   },
