@@ -6,6 +6,7 @@
 
 import { supabase } from "./lib/supabase";
 import { cicloDe, parseISO } from "./lib/ciclo";
+import { CONFIG_VACIA, type PlanConfig } from "./lib/plan";
 import { compressImage } from "./lib/comprobante";
 import {
   getCotizacionDolar,
@@ -972,5 +973,42 @@ export const sobresApi = {
     const { error } = await supabase.from("sobres").delete().eq("id", id);
     if (error) throw new Error(error.message);
     return { deleted: true };
+  },
+};
+
+// ─── Plan a 6/12 meses ────────────────────────────────────────────────────────
+
+export const planApi = {
+  getConfig: async (): Promise<PlanConfig> => {
+    const { data, error } = await supabase.from("plan_config").select("data").maybeSingle();
+    if (error || !data) return { ...CONFIG_VACIA }; // tabla sin crear o sin fila → supuestos vacíos
+    return { ...CONFIG_VACIA, ...(data.data as Partial<PlanConfig>) };
+  },
+  saveConfig: async (cfg: PlanConfig): Promise<void> => {
+    const { error } = await supabase.from("plan_config").upsert({ user_id: await uid(), data: cfg }, { onConflict: "user_id" });
+    if (error) throw new Error(error.message);
+  },
+  // Todo lo que necesita la proyección en una sola carga.
+  datos: async () => {
+    const [ing, fij, cuo, gas, sob, dolar] = await Promise.all([
+      supabase.from("ingresos").select("*"),
+      supabase.from("gastos_fijos").select("id, nombre, monto, activo, moneda, mes, anio, grupo_id, categoria, nota"),
+      supabase.from("cuotas").select(CUOTA_COLS).eq("activa", 1),
+      supabase.from("gastos_mensuales").select("mes, anio, monto, moneda"),
+      sobresApi.list(),
+      getDolarRate(),
+    ]);
+    const gastosReales = new Map<string, number>();
+    for (const g of (gas.data ?? []) as { mes: number; anio: number; monto: number; moneda: string }[]) {
+      const k = `${g.anio}-${g.mes}`;
+      gastosReales.set(k, (gastosReales.get(k) ?? 0) + (g.moneda === "USD" ? g.monto * dolar : g.monto));
+    }
+    return {
+      ingresos: ok(ing.data, ing.error, []) as Ingresos[],
+      fijos: ok(fij.data, fij.error, []) as GastoFijo[],
+      cuotas: ok(cuo.data, cuo.error, []) as Cuota[],
+      gastosReales, dolar,
+      variableBase: sob.reduce((s, x) => s + (x.moneda === "USD" ? x.monto * dolar : x.monto), 0),
+    };
   },
 };
