@@ -2,7 +2,7 @@ import { useAuth } from "./lib/auth";
 import Login from "./views/Login/Login";
 import MfaEnroll from "./views/MfaEnroll/MfaEnroll";
 import MfaVerify from "./views/MfaVerify/MfaVerify";
-import Layout from "./components/Layout";
+import GxShell from "./components/gx/GxShell";
 import BiometricGate from "./components/BiometricGate";
 import Dashboard from "./views/Dashboard/Dashboard";
 import GastosMensuales from "./views/GastosMensuales/GastosMensuales";
@@ -53,7 +53,7 @@ export default function App() {
   // Sesión + MFA verificado → app (con candado biométrico opcional por delante)
   return (
     <BiometricGate>
-      <Layout>{(view) => renderView(view)}</Layout>
+      <GxShell renderLegacy={renderView} />
     </BiometricGate>
   );
 }
