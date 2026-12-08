@@ -63,5 +63,15 @@
 .gx-empty{text-align:center;color:var(--g-mute);padding:26px 8px}
 .gx-more-item{display:flex;align-items:center;gap:12px;padding:14px 4px;border-top:1px solid var(--g-line);width:100%;text-align:left}
 .gx-more-item:first-child{border-top:0}
-.gx-legacy{background:var(--bg-base,#07070f);color:var(--text,#eaeaf8);border-radius:var(--g-r);overflow:hidden;padding:12px;margin-top:6px}
+/* Vistas heredadas (Plan, Ahorro, Más): mismos tokens pero en claro + teal, para que no desentonen */
+.gx-legacy{
+  --bg-base:#f6f3ee; --bg-surface:#ffffff; --bg-elevated:#f1ece3; --bg-overlay:#faf8f4; --bg:#f6f3ee; --surface:#ffffff; --surface-raised:#f1ece3;
+  --border-subtle:#eee8dd; --border:#e8e2d8; --border-strong:#d6cdbd;
+  --accent:#0f766e; --accent-hover:#0b6159; --accent-muted:rgba(15,118,110,.10); --accent-glow:rgba(15,118,110,.20);
+  --positive:#15803d; --positive-muted:rgba(21,128,61,.10); --negative:#e11d48; --negative-muted:rgba(225,29,72,.10);
+  --warning:#d97706; --warning-muted:rgba(217,119,6,.12); --neutral:#6b7a80; --neutral-muted:rgba(107,122,128,.10);
+  --text-primary:#1f2a2e; --text-secondary:#4b5a60; --text-muted:#8a979c; --text:#1f2a2e; --text-on-accent:#fff;
+  --shadow-sm:0 1px 2px rgba(31,42,46,.06); --shadow:0 8px 24px rgba(31,42,46,.08); --shadow-lg:0 12px 36px rgba(31,42,46,.12); --shadow-glow:none;
+  color:var(--text-primary); background:transparent; padding:0; margin-top:6px;
+}
 @media (min-width:900px){.gx-wrap{padding-top:28px}}
