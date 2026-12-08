@@ -7,6 +7,7 @@ import NotificationBell from "../NotificationBell";
 import type { ViewId } from "../Sidebar";
 import Hoy from "../../views/Hoy/Hoy";
 import Movimientos from "../../views/Movimientos/Movimientos";
+import Plan from "../../views/Plan/Plan";
 import QuickSheet from "./QuickSheet";
 import { useGx } from "./useGx";
 import "../../styles/gx.css";
@@ -67,7 +68,7 @@ function Inner({ renderLegacy }: Props) {
     </>);
   else if (tab === "hoy") body = <Hoy gx={gx} onVerMovs={() => pick("movs")} />;
   else if (tab === "movs") body = <Movimientos gx={gx} />;
-  else if (tab === "plan") body = <div className="gx-legacy">{renderLegacy("historial")}</div>;
+  else if (tab === "plan") body = <Plan />;
   else body = <div className="gx-legacy">{renderLegacy("metas")}</div>;
 
   return (

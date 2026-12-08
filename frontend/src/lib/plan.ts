@@ -1,0 +1,67 @@
+/** Proyección a N meses de cobro. Funciones puras: todo lo personal viene en `PlanConfig` (base de datos). */
+import { cuotaEnMes, getActiveFijosForMonth, pesificar } from "./finance";
+import { sumarMes, type Mes } from "./ciclo";
+import type { Cuota, GastoFijo, Ingresos } from "../api_client";
+
+export interface MesRef { anio: number; mes: number }
+export interface PlanItem { id: string; nombre: string; monto: number; moneda: "ARS" | "USD"; desde: MesRef; hasta?: MesRef | null }
+export interface PlanConfig {
+  inflacion: number;                         // % mensual sobre gastos en ARS
+  metaAhorro: number;                        // % objetivo de ahorro sobre ingresos
+  ajustes: { mes: number; pct: number }[];   // aumentos de sueldo (mes del año, %)
+  eventos: PlanItem[];                       // gastos extra / recurrentes puntuales (desde-hasta)
+  aportes: PlanItem[];                       // ahorro planificado (reservas incluidas)
+}
+export const CONFIG_VACIA: PlanConfig = { inflacion: 0, metaAhorro: 35, ajustes: [], eventos: [], aportes: [] };
+
+export interface PlanInputs {
+  inicio: Mes; meses: number; dolar: number;
+  ingresos: Ingresos[]; fijos: GastoFijo[]; cuotas: Cuota[];
+  gastosReales: Map<string, number>;   // "anio-mes" → total ARS de gastos_mensuales ya cargados
+  variableBase: number;                // presupuesto variable mensual (suma de sobres)
+  cfg: PlanConfig;
+}
+export interface PlanMes {
+  anio: number; mes: number; ingresos: number; ingresoReal: boolean;
+  fijos: number; cuotas: number; variables: number; eventos: number; gastos: number;
+  aportes: number; libre: number; tasaAhorro: number; tasaPlan: number; acumulado: number;
+}
+
+const idx = (m: MesRef) => m.anio * 12 + m.mes;
+const activo = (it: PlanItem, m: MesRef) => idx(m) >= idx(it.desde) && (!it.hasta || idx(m) <= idx(it.hasta));
+
+export function proyectarPlan(p: PlanInputs): PlanMes[] {
+  const { cfg } = p;
+  const rows = new Map(p.ingresos.map((r) => [`${r.anio}-${r.mes}`, r]));
+  const previos = p.ingresos.filter((r) => idx(r) <= idx(p.inicio) && r.sueldo > 0).sort((a, b) => idx(b) - idx(a));
+  let baseSueldo = previos[0]?.sueldo ?? 0;
+  const out: PlanMes[] = [];
+  let acum = 0;
+  for (let k = 0; k < p.meses; k++) {
+    const m = sumarMes(p.inicio, k);
+    const row = rows.get(`${m.anio}-${m.mes}`);
+    let ing: number;
+    if (row && row.sueldo + row.otros > 0) { ing = row.sueldo + row.otros; baseSueldo = row.sueldo || baseSueldo; }
+    else {
+      const aj = cfg.ajustes.find((a) => a.mes === m.mes);
+      if (aj) baseSueldo *= 1 + aj.pct / 100;
+      ing = baseSueldo;
+    }
+    const f = Math.pow(1 + cfg.inflacion / 100, k);
+    const fijos = getActiveFijosForMonth(p.fijos, m.anio, m.mes)
+      .reduce((s, x) => s + (x.moneda === "USD" ? pesificar(x.monto, x.moneda, p.dolar) : x.monto * f), 0);
+    const cuotas = p.cuotas.filter((c) => c.activa).reduce((s, c) => s + pesificar(cuotaEnMes(c, m.anio, m.mes), c.moneda, p.dolar), 0);
+    const variables = Math.max(p.variableBase * f, p.gastosReales.get(`${m.anio}-${m.mes}`) ?? 0);
+    const usd = (it: PlanItem) => (it.moneda === "USD" ? it.monto * p.dolar : it.monto);
+    const eventos = cfg.eventos.filter((e) => activo(e, m)).reduce((s, e) => s + usd(e), 0);
+    const aportes = cfg.aportes.filter((a) => activo(a, m)).reduce((s, a) => s + usd(a), 0);
+    const gastos = fijos + cuotas + variables + eventos;
+    const libre = ing - gastos - aportes;
+    acum += libre;
+    out.push({ ...m, ingresos: ing, ingresoReal: !!row, fijos, cuotas, variables, eventos, gastos, aportes, libre,
+      tasaPlan: ing > 0 ? (aportes / ing) * 100 : 0,
+      // ahorro total = lo apartado + lo que sobra sin gastar
+      tasaAhorro: ing > 0 ? ((aportes + Math.max(libre, 0)) / ing) * 100 : 0, acumulado: acum });
+  }
+  return out;
+}

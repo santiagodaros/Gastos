@@ -65,6 +65,7 @@ export default function Hoy({ gx, onVerMovs }: { gx: GxData; onVerMovs: () => vo
         </div>
       </div>
 
+      <div className="gx-cols">
       {sobres.length > 0 && (
         <div className="gx-card">
           <h2>Sobres</h2>
@@ -99,7 +100,7 @@ export default function Hoy({ gx, onVerMovs }: { gx: GxData; onVerMovs: () => vo
         </div>
       )}
 
-      <div className="gx-card">
+      <div className="gx-card gx-wide">
         <div className="gx-row"><h2 className="gx-grow" style={{ margin: 0 }}>Últimos movimientos</h2>
           <button className="gx-tag" onClick={onVerMovs}>Ver todos</button></div>
         {ultimos.length === 0 && <div className="gx-empty">Todavía no cargaste nada este mes.<br />Tocá + para empezar.</div>}
@@ -109,6 +110,7 @@ export default function Hoy({ gx, onVerMovs }: { gx: GxData; onVerMovs: () => vo
             <div className="gx-grow"><b>{g.nombre}</b><div className="gx-mute">{g.categoria} · {fechaCorta(g.fecha)}</div></div>
             <span className="gx-num">{g.moneda === "USD" ? `US$${g.monto}` : ars(g.monto)}</span>
           </div>))}
+      </div>
       </div>
     </>
   );

@@ -74,4 +74,26 @@
   --shadow-sm:0 1px 2px rgba(31,42,46,.06); --shadow:0 8px 24px rgba(31,42,46,.08); --shadow-lg:0 12px 36px rgba(31,42,46,.12); --shadow-glow:none;
   color:var(--text-primary); background:transparent; padding:0; margin-top:6px;
 }
-@media (min-width:900px){.gx-wrap{padding-top:28px}}
+.gx-cols{display:block}
+/* Escritorio: navegación lateral + contenido ancho en dos columnas */
+@media (min-width:900px){
+  .gx{padding-bottom:0;padding-left:230px}
+  .gx-wrap{max-width:1120px;padding:28px 32px 40px}
+  .gx-tabs{top:0;right:auto;bottom:0;width:230px;flex-direction:column;justify-content:flex-start;gap:4px;padding:84px 14px 14px;border-top:0;border-right:1px solid var(--g-line);background:#fffdfa}
+  .gx-tabs::before{content:"Gastos";position:absolute;top:26px;left:26px;font-size:20px;font-weight:700;letter-spacing:-.02em;color:var(--g-teal)}
+  .gx-tab{flex:none;max-width:none;flex-direction:row;gap:12px;font-size:15px;padding:11px 14px;justify-content:flex-start}
+  .gx-tab.on{background:var(--g-teal-soft)}
+  .gx-fab{bottom:28px;right:32px}
+  .gx-cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+  .gx-cols>.gx-card{margin-bottom:0}.gx-cols>.gx-wide{grid-column:1/-1}
+  .gx-big{font-size:48px}
+}
+.gx-plan-row{padding:12px 0;border-top:1px solid var(--g-line)} .gx-plan-row:first-of-type{border-top:0}
+.gx-stack{display:flex;height:8px;border-radius:99px;background:var(--g-line);overflow:hidden;margin:8px 0 6px}
+.gx-stack i{display:block;height:100%}
+.gx-plan-det{font-size:12.5px;line-height:1.5}
+.gx-dotkey{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 4px 0 8px}
+.gx-edit-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;align-items:center}
+.gx-edit-row .gx-field{margin:4px 0}
+@media (min-width:900px){.gx-sum{grid-template-columns:1fr 1fr}}
+.gx-sum>.gx-card{margin-bottom:14px}
