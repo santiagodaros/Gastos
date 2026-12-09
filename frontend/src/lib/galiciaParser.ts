@@ -21,6 +21,11 @@ export interface StmtTx {
 export interface ParsedStatement {
   tarjeta: "VISA" | "MASTERCARD" | null;
   transacciones: StmtTx[];
+  /** Impuestos, percepciones, intereses y comisiones (con signo; las devoluciones son negativas). */
+  cargos: StmtTx[];
+  /** Fechas del resumen (YYYY-MM-DD) si se pudieron leer. */
+  cierre?: string;
+  vencimiento?: string;
 }
 
 const MESES: Record<string, string> = {
@@ -33,8 +38,11 @@ const AMOUNT_RE = /(-?)(\d{1,3}(?:\.\d{3})*,\d{2})/g;
 const DATE_START_RE = /^(\d{2})-([A-Za-zÁÉÍÓÚáéíóú]{3}|\d{2})-(\d{2})\s+(.*)$/;
 const CUOTA_RE = /\b(\d{2}\/\d{2})\b/;
 
-// Líneas que NO son consumos (saldos, pagos, percepciones, intereses, totales…).
-const SKIP_RE = /SALDO|SU PAGO|SUBTOTAL|TOTAL|PERCEP|DEV PER|\bIVA\b|CONSOLIDADO|L[IÍ]MITE|TASA|PENDIENTE|ANTERIOR|INTERES|IIBB|\bRG\b|CREDITO PROV/i;
+// Líneas que NO son ni consumos ni cargos (saldos, pagos, totales, límites…).
+const SKIP_RE = /SALDO|SU PAGO|PAGO MINIMO|SUBTOTAL|TOTAL|CONSOLIDADO|L[IÍ]MITE|TASA|PENDIENTE|ANTERIOR/i;
+// Impuestos y cargos de la tarjeta: no son compras, pero se pagan con el resumen.
+const CARGO_RE = /PERCEP|DEV PER|\bIVA\b|INTERES|IIBB|\bRG\b|CREDITO PROV|SELLOS|COMISI|MANTENIMIENTO|IMPUESTO|CARGO/i;
+const DATE_ANY_RE = /(\d{2})-([A-Za-zÁÉÍÓÚáéíóú]{3}|\d{2})-(\d{2})/;
 
 function parseMonto(s: string): number {
   return parseFloat(s.replace(/\./g, "").replace(",", ".")) || 0;
@@ -52,6 +60,8 @@ export function parseGaliciaStatement(lines: string[]): ParsedStatement {
     /MASTERCARD/i.test(text) ? "MASTERCARD" : /VISA/i.test(text) ? "VISA" : null;
 
   const transacciones: StmtTx[] = [];
+  const cargos: StmtTx[] = [];
+  const { cierre, vencimiento } = leerFechasResumen(lines);
 
   for (const line of lines) {
     if (SKIP_RE.test(line)) continue;
@@ -83,20 +93,40 @@ export function parseGaliciaStatement(lines: string[]): ParsedStatement {
     if (cut > 0) desc = desc.slice(0, cut);
     desc = desc
       .replace(/\b\d{2}\/\d{2}\b/, "")
+      .replace(/\s+C\.?\s*$/i, "")
       .replace(/^[*K]\s+/i, "")
       .replace(/\bUSD\b\s*$/i, "")
       .replace(/\s+/g, " ")
       .trim();
 
-    transacciones.push({
+    const tx: StmtTx = {
       fecha,
       descripcion: desc || "(sin descripción)",
       monto,
       moneda,
       tipo: cuotaMatch ? "cuota" : "compra",
       cuota: cuotaMatch?.[1],
-    });
+    };
+    if (!cuotaMatch && CARGO_RE.test(line)) cargos.push(tx); else transacciones.push(tx);
   }
 
-  return { tarjeta, transacciones };
+  return { tarjeta, transacciones, cargos, cierre, vencimiento };
+}
+
+/** Busca "CIERRE … dd-mm-aa" y "VENCIMIENTO … dd-mm-aa" (prefiere las líneas "ACTUAL"). Mejor esfuerzo. */
+export function leerFechasResumen(lines: string[]): { cierre?: string; vencimiento?: string } {
+  const buscar = (kw: RegExp): string | undefined => {
+    const cand: { actual: boolean; iso: string }[] = [];
+    for (const line of lines) {
+      const i = line.search(kw);
+      if (i < 0) continue;
+      const m = DATE_ANY_RE.exec(line.slice(i));
+      const iso = m ? toISO(m[1], m[2], m[3]) : null;
+      if (iso) cand.push({ actual: /ACTUAL|PROX|PRÓX/i.test(line) && !/ANTERIOR/i.test(line), iso });
+    }
+    return (cand.find((c) => c.actual) ?? cand[0])?.iso;
+  };
+  const cierre = buscar(/CIERRE/i);
+  const vencimiento = buscar(/VENC/i);
+  return { cierre, vencimiento };
 }

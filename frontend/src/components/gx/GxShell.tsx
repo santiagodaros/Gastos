@@ -12,6 +12,7 @@ import Ahorro from "../../views/Ahorro/Ahorro";
 import Cierre from "../../views/Cierre/Cierre";
 import Suscripciones from "../../views/Suscripciones/Suscripciones";
 import QuickSheet from "./QuickSheet";
+import ImportResumen from "../ImportResumen";
 import ThemeSwitch from "./ThemeSwitch";
 import { useGx } from "./useGx";
 import "../../styles/gx.css";
@@ -70,6 +71,7 @@ function Inner({ renderLegacy }: Props) {
   const [view, setView] = useState<GxView>("hoy");
   const [mobileMore, setMobileMore] = useState(false); // en celular, «Más» abre la lista
   const [sheet, setSheet] = useState(false);
+  const [importando, setImportando] = useState(false);
   const [planSub, setPlanSub] = useState<PlanSub>("proy");
   const [ahorroSub, setAhorroSub] = useState<AhorroSub>("metas");
   const [hoyAct, setHoyAct] = useState("hoy-resumen");
@@ -127,8 +129,8 @@ function Inner({ renderLegacy }: Props) {
         <button className="gx-more-item" onClick={signOut} style={{ marginTop: 10 }}><span className="gx-mi"><LogOut size={20} strokeWidth={1.75} /></span><span className="gx-grow">Cerrar sesión</span></button>
       </div>
     </>);
-  else if (view === "hoy") body = <Hoy gx={gx} onVerMovs={() => pick("movs")} />;
-  else if (view === "movs") body = <Movimientos gx={gx} />;
+  else if (view === "hoy") body = <Hoy gx={gx} onVerMovs={() => pick("movs")} onImportar={() => setImportando(true)} />;
+  else if (view === "movs") body = <Movimientos gx={gx} onImportar={() => setImportando(true)} />;
   else if (view === "plan") body = <Plan sub={planSub} onSub={setPlanSub} />;
   else if (view === "cierre") body = <>{backChip}<Cierre gx={gx} /></>;
   else if (view === "subs") body = <>{backChip}<Suscripciones /></>;
@@ -160,6 +162,7 @@ function Inner({ renderLegacy }: Props) {
             <button className="gx-tab gx-tab--quiet" onClick={signOut}><LogOut size={18} strokeWidth={1.75} /><span>Cerrar sesión</span></button>
           </div>
         </nav>
+        {importando && <ImportResumen anio={anio} mes={mes} onClose={() => setImportando(false)} onApplied={() => gx.reload()} />}
         {sheet && <QuickSheet gx={gx} onClose={() => setSheet(false)} onSaved={() => { setSheet(false); gx.reload(); }} />}
       </div>
     </NavContext.Provider>

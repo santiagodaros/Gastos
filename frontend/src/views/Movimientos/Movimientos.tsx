@@ -9,7 +9,7 @@ import type { GxData } from "../../components/gx/useGx";
 
 type F = "todos" | "tarjetas" | "efectivo" | "cuotas";
 
-export default function Movimientos({ gx }: { gx: GxData }) {
+export default function Movimientos({ gx, onImportar }: { gx: GxData; onImportar: () => void }) {
   const { anio, mes, prev, next } = usePeriod();
   const toast = useToast();
   const [f, setF] = useState<F>("todos");
@@ -38,6 +38,7 @@ export default function Movimientos({ gx }: { gx: GxData }) {
   return (
     <>
       <div className="gx-top"><h1>Movimientos</h1>
+        <button className="gx-chip" onClick={onImportar}>Conciliar resumen</button>
         <span className="gx-pill"><button onClick={prev}>‹</button><b style={{ textTransform: "capitalize" }}>{nombreMes(mes)} {anio}</b><button onClick={next}>›</button></span></div>
       <details className="gx-help">
         <summary>ⓘ ¿En qué mes aparece cada gasto?</summary>
