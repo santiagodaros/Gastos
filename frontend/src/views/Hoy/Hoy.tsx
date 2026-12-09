@@ -1,3 +1,4 @@
+import NotificationBell from "../../components/NotificationBell";
 import { usePeriod } from "../../lib/period";
 import { cuotaEnMes } from "../../lib/finance";
 import { diasHasta, proximoCobro, rangoCiclo, resumenDeCompra, nombreMes, sumarMes } from "../../lib/ciclo";
@@ -49,6 +50,7 @@ export default function Hoy({ gx, onVerMovs }: { gx: GxData; onVerMovs: () => vo
         <span className="gx-pill"><button onClick={prev} aria-label="Mes anterior">‹</button>
           <b style={{ textTransform: "capitalize" }}>{nombreMes(mes)} {anio}</b>
           <button onClick={next} aria-label="Mes siguiente">›</button></span>
+        <NotificationBell onChanged={gx.reload} />
       </div>
 
       <div className="gx-card gx-hero">
