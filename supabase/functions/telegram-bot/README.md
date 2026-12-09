@@ -4,20 +4,37 @@ Edge Function que recibe mensajes de un bot de Telegram y carga **gastos, ingres
 cuotas** en tu base de Supabase. Comandos simples, respuesta de confirmación, y
 **solo responde a tu chat** (whitelist).
 
-## Comandos
+## Qué hace
 
-| Escribís | Carga |
+| Escribís | Pasa |
 |---|---|
-| `nafta 8000` | Gasto $8.000, categoría "Nafta", mes actual |
-| `12500 super compra del finde` | Gasto $12.500, categoría "Super", detalle "compra del finde" |
-| `ingreso sueldo 500000` | Sueldo del mes = $500.000 |
-| `ingreso otros 30000` | Otros ingresos del mes = $30.000 |
-| `cuota heladera 15000 12` | Cuota "heladera", $15.000 × 12, desde el mes actual |
-| `/id` | Te dice tu `chat_id` (para el setup) |
-| `/help` | Ayuda |
+| `nafta 8000` | Gasto de contado, categoría detectada |
+| `heladera 600000 visa 6c` | Compra en **6 cuotas** con la Visa |
+| `café 3500 ayer` | Gasto con fecha de ayer |
+| `ingreso sueldo 500000` | Sueldo del mes de cobro actual |
+| `cuota heladera 15000 12` | Cuotas ya en curso (sin tarjeta) |
+| `/mes` `/hoy` `/sobres` `/cuotas` `/tarjetas` `/ultimo` | Consultas |
+| foto/PDF + epígrafe `50000 alquiler` | Gasto con comprobante |
+| **texto libre** (ver abajo) | Lenguaje natural |
 
-Montos aceptados: `8000`, `8.000`, `12k`, `12mil`, `12500,50`.
-La categoría se detecta matcheando una palabra contra tus categorías de la app.
+Cada carga responde **en qué mes impacta** y por qué (cierre/vencimiento de la tarjeta). Todas traen ↩️ Deshacer.
+El "mes" es el **mes de cobro**, igual que en la app (no el mes calendario).
+
+### Lenguaje natural (opcional)
+Telegram solo entrega mensajes; entender frases libres requiere un modelo. Si cargás un secreto
+`ANTHROPIC_API_KEY`, los mensajes que no son una carga simple ("compré una heladera de 600 lucas en 6 cuotas con la visa",
+"¿cuánto llevo gastado en comida?", "si compro hoy con la visa, ¿cuándo me impacta?") los resuelve Claude usando las
+**mismas herramientas que el MCP** (consulta tus datos reales, no inventa). Usa un modelo chico (`claude-haiku-5-5`,
+cambiable con `BOT_LLM_MODEL`), así que el costo por mensaje es mínimo. Las cargas simples tipo `nafta 8000` siguen
+resolviéndose sin modelo. **Sin la key el bot funciona igual con comandos.**
+
+```bash
+supabase secrets set ANTHROPIC_API_KEY="sk-ant-..."
+```
+
+### Alertas (cron diario)
+Cobro mañana · vence una tarjeta (3 días antes y el día) · sobre al 80% y al 100% · cierre del mes de cobro.
+Se mandan una sola vez cada una (dedup en `notificaciones`).
 
 ---
 
@@ -57,6 +74,7 @@ supabase secrets set TELEGRAM_BOT_TOKEN="123456:ABC-DEF..." APP_USER_ID="tu-uuid
 ```bash
 supabase functions deploy telegram-bot --no-verify-jwt
 ```
+> El bot importa `../_shared` (reglas de mes de cobro): el CLI lo incluye solo, desplegá desde la raíz del repo.
 > `--no-verify-jwt` es necesario: Telegram no manda un JWT de Supabase. La seguridad
 > la dan el `TELEGRAM_WEBHOOK_SECRET` + la whitelist de `chat_id`.
 
