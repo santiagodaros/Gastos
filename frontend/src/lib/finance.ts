@@ -39,7 +39,7 @@ export async function getCotizacionDolar(): Promise<number> {
  * Given all gastos_fijos rows, returns the active ones for a specific month.
  * For each grupo_id, picks the latest version where vigente_desde <= (anio, mes).
  */
-export function getActiveFijosForMonth(
+export function getFijosVigentes(
   fijos: GastoFijo[],
   anio: number,
   mes: number
@@ -57,7 +57,12 @@ export function getActiveFijosForMonth(
     }
   }
 
-  return [...grupos.values()].filter((f) => f.activo === 1);
+  return [...grupos.values()];
+}
+
+/** Los que cuentan en el mes: la versión vigente de cada grupo, si está activa. */
+export function getActiveFijosForMonth(fijos: GastoFijo[], anio: number, mes: number): GastoFijo[] {
+  return getFijosVigentes(fijos, anio, mes).filter((f) => f.activo === 1);
 }
 
 // ─── Cuotas ──────────────────────────────────────────────────────────────────
