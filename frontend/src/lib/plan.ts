@@ -20,6 +20,7 @@ export interface PlanInputs {
   gastosReales: Map<string, number>;   // "anio-mes" → total ARS de gastos_mensuales ya cargados
   variableBase: number;                // presupuesto variable mensual (suma de sobres)
   cfg: PlanConfig;
+  extras?: Map<string, number>;        // gastos extra simulados por "anio-mes" (ARS)
 }
 export interface PlanMes {
   anio: number; mes: number; ingresos: number; ingresoReal: boolean;
@@ -55,7 +56,8 @@ export function proyectarPlan(p: PlanInputs): PlanMes[] {
     const usd = (it: PlanItem) => (it.moneda === "USD" ? it.monto * p.dolar : it.monto);
     const eventos = cfg.eventos.filter((e) => activo(e, m)).reduce((s, e) => s + usd(e), 0);
     const aportes = cfg.aportes.filter((a) => activo(a, m)).reduce((s, a) => s + usd(a), 0);
-    const gastos = fijos + cuotas + variables + eventos;
+    const extra = p.extras?.get(`${m.anio}-${m.mes}`) ?? 0;
+    const gastos = fijos + cuotas + variables + eventos + extra;
     const libre = ing - gastos - aportes;
     acum += libre;
     out.push({ ...m, ingresos: ing, ingresoReal: !!row, fijos, cuotas, variables, eventos, gastos, aportes, libre,
@@ -80,4 +82,20 @@ export function sugerirFondo(meses: PlanMes[], acumuladoHoy: number, objetivo: n
     if (llegada === null && acum >= objetivo) llegada = i;
   });
   return { envio, acumulado, mesLlegada: llegada };
+}
+
+/** Reparte una compra en pagos mensuales: cuota k impacta en primerMes + k. */
+export function extrasDeCompra(montoARS: number, cuotas: number, interesPct: number, primerMes: MesRef): Map<string, number> {
+  const out = new Map<string, number>();
+  const n = Math.max(1, cuotas);
+  const cuota = (montoARS * (1 + interesPct / 100)) / n;
+  for (let k = 0; k < n; k++) { const m = sumarMes(primerMes, k); out.set(`${m.anio}-${m.mes}`, cuota); }
+  return out;
+}
+
+/** Cuota mensual máxima que podés sumar sin dejar de llegar a la meta de ahorro en ningún mes de esas n cuotas. */
+export function margenCuota(base: PlanMes[], desdeIdx: number, n: number): number {
+  const tramo = base.slice(Math.max(0, desdeIdx), Math.max(0, desdeIdx) + n);
+  if (tramo.length < n) return 0; // fuera del horizonte proyectado
+  return Math.max(0, Math.min(...tramo.map((m) => m.libre - m.faltaMeta)));
 }
