@@ -233,7 +233,7 @@ async function handleResumen(msg: any, chatId: number): Promise<boolean> {
     if (rep.pendiente) {
       const id = crypto.randomUUID();
       const { error } = await db.storage.from("comprobantes").upload(`resumen-pend/${id}.json`, new Blob([JSON.stringify(rep.pendiente)], { type: "application/json" }));
-      if (!error) kb = { inline_keyboard: [[{ text: `➕ Cargar ${rep.pendiente.filas.length} faltantes en ${rep.pendiente.tarjetaNombre}`, callback_data: `r:${id}` }]] };
+      if (!error) kb = { inline_keyboard: [[{ text: `➕ Cargar ${rep.pendiente.filas.length + (rep.pendiente.cuotas?.length ?? 0)} faltantes en ${rep.pendiente.tarjetaNombre}`, callback_data: `r:${id}` }]] };
     }
     await sendMessage(chatId, rep.texto, kb);
     return true;
@@ -487,7 +487,7 @@ Deno.serve(async (req) => {
         const n = await cargarPendiente(db, APP_USER_ID, await ops.categorias(), await ops.tarjetas(), JSON.parse(await blob.text()) as Pendiente);
         await db.storage.from("comprobantes").remove([path]);
         await answerCallback(cq.id, `Cargados ${n} ✓`);
-        if (cq.message?.chat?.id && cq.message?.message_id) await editMessageText(cq.message.chat.id, cq.message.message_id, `✅ <b>${n} gastos cargados</b> del resumen. Revisalos en la app (Movimientos).`);
+        if (cq.message?.chat?.id && cq.message?.message_id) await editMessageText(cq.message.chat.id, cq.message.message_id, `✅ <b>${n} movimientos cargados</b> del resumen (compras, cuotas e impuestos). Revisalos en la app (Movimientos).`);
       } catch (e) { await answerCallback(cq.id, "Error: " + (e as Error).message); }
     } else await answerCallback(cq.id);
     return new Response("ok");

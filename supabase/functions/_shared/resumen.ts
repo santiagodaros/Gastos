@@ -30,7 +30,7 @@ export const leerResumen = async (bytes: Uint8Array): Promise<ParsedStatement | 
   return parsed.transacciones.length > 0 ? parsed : null;
 };
 
-export interface Pendiente { mes: number; anio: number; tarjeta_id: number | null; tarjetaNombre: string; filas: StmtTx[] }
+export interface Pendiente { mes: number; anio: number; tarjeta_id: number | null; tarjetaNombre: string; filas: StmtTx[]; cuotas?: StmtTx[] }
 export interface Reporte { texto: string; pendiente: Pendiente | null }
 
 const dias = (a: string, b: string) => Math.abs(Math.round((Date.parse(a) - Date.parse(b)) / 86_400_000));
@@ -82,15 +82,15 @@ export async function conciliarResumen(db: any, userId: string, tarjetas: Tarjet
   L.push(`\n✔️ <b>${okN}</b> de ${parsed.transacciones.length} movimientos ya están cargados.`);
   const fila = (x: StmtTx) => `• ${x.fecha.slice(8)}/${x.fecha.slice(5, 7)} ${esc(x.descripcion.slice(0, 28))} · ${fmtMonto(x.monto, x.moneda)}`;
   if (faltan.length) { L.push(`\n❗ <b>Faltan ${faltan.length} compras:</b>`); L.push(...faltan.slice(0, 15).map(fila)); if (faltan.length > 15) L.push(`… y ${faltan.length - 15} más`); }
-  if (faltanCuotas.length) { L.push(`\n❗ <b>Cuotas del banco que no tenés cargadas (${faltanCuotas.length}):</b>`); L.push(...faltanCuotas.slice(0, 10).map((x) => `${fila(x)} (${x.cuota ?? ""})`)); L.push("Cargalas desde la app (Conciliar resumen) para que queden con su mes de inicio."); }
+  if (faltanCuotas.length) { L.push(`\n❗ <b>Cuotas del banco que no tenés cargadas (${faltanCuotas.length}):</b>`); L.push(...faltanCuotas.slice(0, 10).map((x) => `${fila(x)} (${x.cuota ?? ""})`)); L.push("Con el botón se cargan con su mes de inicio calculado (las ya pagadas no se tocan)."); }
   const sobran = gastos.filter((g) => !usadoG.has(g.id) && (!t || g.tarjeta_id === t.id));
   if (sobran.length) { L.push(`\n🔎 En la app y no en el resumen (${sobran.length}):`); L.push(...sobran.slice(0, 8).map((g) => `• ${esc(g.nombre)} · ${fmtMonto(g.monto, g.moneda)}`)); }
   if (cargos) L.push(`\n🧮 Impuestos y cargos del resumen: ${fmtArs(cargos)} (no están cargados; se pueden sumar como un gasto)`);
   if (!faltan.length && !faltanCuotas.length) L.push("\n🎉 No se te pasó nada.");
 
-  const pend = faltan.length || cargos > 0;
+  const pend = faltan.length > 0 || faltanCuotas.length > 0 || cargos > 0;
   const filas = [...faltan, ...(cargos > 0 ? [{ fecha: parsed.cierre ?? parsed.vencimiento ?? "", descripcion: `Impuestos y cargos ${parsed.tarjeta ?? ""}`.trim(), monto: cargos, moneda: "ARS" as const, tipo: "compra" as const }] : [])];
-  return { texto: L.join("\n"), pendiente: pend && t ? { mes: mes.mes, anio: mes.anio, tarjeta_id: t.id, tarjetaNombre: t.nombre, filas } : null };
+  return { texto: L.join("\n"), pendiente: pend && t ? { mes: mes.mes, anio: mes.anio, tarjeta_id: t.id, tarjetaNombre: t.nombre, filas, cuotas: faltanCuotas } : null };
 }
 
 /** Inserta lo pendiente directo en el mes de impacto del resumen. */
@@ -102,7 +102,23 @@ export async function cargarPendiente(db: any, userId: string, cats: { nombre: s
     categoria: matchCategoria(f.descripcion.split(/\s+/), cats).categoria, fecha: f.fecha || null, tarjeta_id: p.tarjeta_id,
     medio: t && esCredito(t) ? "credito" : "debito",
   }));
-  const { error } = await db.from("gastos_mensuales").insert(rows);
-  if (error) throw new Error(error.message);
-  return rows.length;
+  if (rows.length) {
+    const { error } = await db.from("gastos_mensuales").insert(rows);
+    if (error) throw new Error(error.message);
+  }
+  // Cuotas: «NN/MM» del resumen = cuota NN del mes de impacto → arranca ahí con cuota_actual = NN.
+  const cuotas = (p.cuotas ?? []).flatMap((c) => {
+    const m = /^(\d{2})\/(\d{2})$/.exec(c.cuota ?? "");
+    if (!m) return [];
+    return [{
+      user_id: userId, nombre: cap(c.descripcion.toLowerCase()).slice(0, 80), monto_cuota: c.monto, moneda: c.moneda,
+      cuota_actual: parseInt(m[1]), total_cuotas: parseInt(m[2]), mes_inicio: p.mes, anio_inicio: p.anio, activa: 1,
+      tarjeta_id: p.tarjeta_id, categoria: matchCategoria(c.descripcion.split(/\s+/), cats).categoria,
+    }];
+  });
+  if (cuotas.length) {
+    const { error } = await db.from("cuotas").insert(cuotas);
+    if (error) throw new Error(error.message);
+  }
+  return rows.length + cuotas.length;
 }
