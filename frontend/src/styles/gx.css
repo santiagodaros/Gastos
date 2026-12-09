@@ -1,7 +1,7 @@
 /* Gastos · UI nueva (dirección A: clara, cálida, teal). Todo scopeado bajo .gx */
 .gx{
   --g-bg:#f6f3ee; --g-card:#ffffff; --g-ink:#1f2a2e; --g-mute:#6b7a80; --g-line:#e8e2d8;
-  --g-accent:#0f766e; --g-teal:#0f766e; --g-teal-2:#14b8a6; --g-teal-soft:#d9f1ee;
+  --g-accent:#0f766e; --g-on-accent:#fff; --g-teal:#0f766e; --g-teal-2:#14b8a6; --g-teal-soft:#d9f1ee;
   --g-amber:#d97706; --g-amber-soft:#fdf0d8; --g-rose:#e11d48; --g-rose-soft:#fde4e9; --g-green:#15803d; --g-green-soft:#dcf3e3;
   --g-r:18px; --g-shadow:0 1px 2px rgba(31,42,46,.06),0 8px 24px rgba(31,42,46,.06);
   min-height:100vh; background:var(--g-bg); color:var(--g-ink);
@@ -65,15 +65,18 @@
 .gx-more-item:first-child{border-top:0}
 /* Vistas heredadas (Plan, Ahorro, Más): mismos tokens pero en claro + teal, para que no desentonen */
 .gx-legacy{color:var(--text-primary);background:transparent;padding:0;margin-top:6px}
-[data-theme="light"] .gx-legacy{
-  --bg-base:#f6f3ee; --bg-surface:#ffffff; --bg-elevated:#f1ece3; --bg-overlay:#faf8f4; --bg:#f6f3ee; --surface:#ffffff; --surface-raised:#f1ece3;
-  --border-subtle:#eee8dd; --border:#e8e2d8; --border-strong:#d6cdbd;
-  --accent:#0f766e; --accent-hover:#0b6159; --accent-muted:rgba(15,118,110,.10); --accent-glow:rgba(15,118,110,.20);
-  --positive:#15803d; --positive-muted:rgba(21,128,61,.10); --negative:#e11d48; --negative-muted:rgba(225,29,72,.10);
-  --warning:#d97706; --warning-muted:rgba(217,119,6,.12); --neutral:#6b7a80; --neutral-muted:rgba(107,122,128,.10);
-  --text-primary:#1f2a2e; --text-secondary:#4b5a60; --text-muted:#8a979c; --text:#1f2a2e; --text-on-accent:#fff;
-  --shadow-sm:0 1px 2px rgba(31,42,46,.06); --shadow:0 8px 24px rgba(31,42,46,.08); --shadow-lg:0 12px 36px rgba(31,42,46,.12); --shadow-glow:none;
-  color:var(--text-primary); background:transparent; padding:0; margin-top:6px;
+/* Vistas heredadas: mapean sus tokens a la paleta de la UI nueva (sirve para claro y oscuro) */
+.gx-legacy{
+  --bg-base:var(--g-bg); --bg:var(--g-bg); --bg-surface:var(--g-card); --surface:var(--g-card);
+  --bg-elevated:color-mix(in srgb,var(--g-ink) 6%,var(--g-card)); --surface-raised:color-mix(in srgb,var(--g-ink) 6%,var(--g-card));
+  --bg-overlay:color-mix(in srgb,var(--g-ink) 3%,var(--g-card));
+  --border-subtle:var(--g-line); --border:var(--g-line); --border-strong:color-mix(in srgb,var(--g-ink) 20%,var(--g-line));
+  --accent:var(--g-accent); --accent-hover:var(--g-accent); --accent-muted:var(--g-teal-soft); --accent-glow:var(--g-teal-soft);
+  --positive:var(--g-green); --positive-muted:var(--g-green-soft); --negative:var(--g-rose); --negative-muted:var(--g-rose-soft);
+  --warning:var(--g-amber); --warning-muted:var(--g-amber-soft); --neutral:var(--g-mute); --neutral-muted:color-mix(in srgb,var(--g-mute) 14%,transparent);
+  --text-primary:var(--g-ink); --text:var(--g-ink); --text-secondary:color-mix(in srgb,var(--g-ink) 72%,var(--g-card)); --text-muted:var(--g-mute); --text-on-accent:var(--g-on-accent);
+  --shadow-sm:var(--g-shadow); --shadow:var(--g-shadow); --shadow-lg:var(--g-shadow); --shadow-glow:none;
+  font-family:inherit;
 }
 .gx-cols{display:block}
 /* Escritorio: navegación lateral + contenido ancho en dos columnas */
@@ -101,7 +104,7 @@
 /* Modo oscuro de la UI nueva */
 [data-theme="dark"] .gx{
   --g-bg:#0e1316; --g-card:#172024; --g-ink:#e8eff0; --g-mute:#94a6ab; --g-line:#26353b;
-  --g-accent:#2dd4bf; --g-teal-soft:rgba(45,212,191,.14);
+  --g-accent:#2dd4bf; --g-on-accent:#04201d; --g-teal-soft:rgba(45,212,191,.14);
   --g-amber-soft:rgba(217,119,6,.20); --g-rose-soft:rgba(225,29,72,.20); --g-green-soft:rgba(34,197,94,.16);
   --g-amber:#f59e0b; --g-rose:#fb7185; --g-green:#4ade80;
   --g-shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35);
@@ -126,3 +129,5 @@
   .gx-tabs .gx-brand.gx-only-desk{display:block}
   .gx-tab svg{flex:none}
 }
+
+@media (min-width:900px){.gx-only-mob{display:none!important}}
