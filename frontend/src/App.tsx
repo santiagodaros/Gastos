@@ -4,7 +4,6 @@ import MfaEnroll from "./views/MfaEnroll/MfaEnroll";
 import MfaVerify from "./views/MfaVerify/MfaVerify";
 import GxShell from "./components/gx/GxShell";
 import BiometricGate from "./components/BiometricGate";
-import Dashboard from "./views/Dashboard/Dashboard";
 import GastosMensuales from "./views/GastosMensuales/GastosMensuales";
 import Fijos from "./views/Fijos/Fijos";
 import Cuotas from "./views/Cuotas/Cuotas";
@@ -17,7 +16,6 @@ import type { ViewId } from "./components/Sidebar";
 
 function renderView(view: ViewId) {
   switch (view) {
-    case "dashboard":  return <Dashboard />;
     case "gastos":     return <GastosMensuales />;
     case "fijos":      return <Fijos />;
     case "cuotas":     return <Cuotas />;

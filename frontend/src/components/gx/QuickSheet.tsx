@@ -3,6 +3,7 @@ import { gastosApi, cuotasApi } from "../../api_client";
 import { hoyISO, mesDeImpacto, nombreMes, parseISO, resumenDeCompra } from "../../lib/ciclo";
 import { useToast } from "../Toast";
 import { ars } from "./format";
+import ImpactoCompra from "./ImpactoCompra";
 import type { GxData } from "./useGx";
 
 /** Hoja de carga rápida: "3500 café" y listo. Calcula sola a qué mes de cobro impacta. */
@@ -52,7 +53,7 @@ export default function QuickSheet({ gx, onClose, onSaved }: { gx: GxData; onClo
           medio: typeof medio === "number" ? "credito" : medio, comprobante_url: null,
         });
       }
-      toast.success(`Guardado en ${nombreMes(impacto.mes)}`);
+      toast.success(tarjeta && cuotas > 1 ? `Guardado: ${cuotas} cuotas desde ${nombreMes(impacto.mes)}` : `Guardado en ${nombreMes(impacto.mes)}`);
       onSaved();
     } catch (e) { toast.error(e instanceof Error ? e.message : "No se pudo guardar"); setSaving(false); }
   }
@@ -93,13 +94,7 @@ export default function QuickSheet({ gx, onClose, onSaved }: { gx: GxData; onClo
         <div className="gx-lbl">Fecha</div>
         <input className="gx-field" type="date" value={fecha} onChange={(e) => setFecha(e.target.value || hoyISO())} />
 
-        <div className={`gx-note ${tarjeta && !venc ? "amber" : ""}`}>
-          {tarjeta
-            ? venc
-              ? <>Entra al resumen que cierra el {venc.cierre.getDate()}/{venc.cierre.getMonth() + 1} y vence el {venc.vencimiento.getDate()}/{venc.vencimiento.getMonth() + 1} → lo pagás con el cobro de <b>{nombreMes(impacto.mes)}</b>.</>
-              : <>Esta tarjeta no tiene cierre/vencimiento cargados: lo cuento en el ciclo de la compra (<b>{nombreMes(impacto.mes)}</b>).</>
-            : <>Descuenta de <b>{nombreMes(impacto.mes)}</b> (mes de cobro).</>}
-        </div>
+        <ImpactoCompra tarjeta={tarjeta?.nombre} resumen={venc} impacto={impacto} cuotas={tarjeta ? cuotas : 1} monto={parsed.monto} moneda={moneda} />
         <button className="gx-btn" disabled={!puedeGuardar} onClick={guardar}>{saving ? "Guardando…" : "Guardar"}</button>
       </div>
     </div>

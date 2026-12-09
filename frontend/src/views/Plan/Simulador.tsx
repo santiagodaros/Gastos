@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { tarjetasApi, type Tarjeta } from "../../api_client";
 import { cicloDe, hoyISO, mesDeImpacto, nombreMes, parseISO, resumenDeCompra } from "../../lib/ciclo";
 import { extrasDeCompra, margenCuota, proyectarPlan, type PlanConfig } from "../../lib/plan";
+import ImpactoCompra from "../../components/gx/ImpactoCompra";
 import { ars, arsK } from "../../components/gx/format";
 
 type Datos = Awaited<ReturnType<typeof import("../../api_client").planApi.datos>>;
@@ -67,15 +68,10 @@ export default function Simulador({ datos, cfg }: { datos: Datos; cfg: PlanConfi
           </div>)}
         <div className="gx-lbl">Fecha de compra</div>
         <input className="gx-field" type="date" value={fecha} onChange={(e) => setFecha(e.target.value || hoyISO())} style={{ maxWidth: 220 }} />
-        <div className="gx-note">
-          {tarjeta
-            ? venc ? <>Entra al resumen que cierra el {venc.cierre.getDate()}/{venc.cierre.getMonth() + 1} y vence el {venc.vencimiento.getDate()}/{venc.vencimiento.getMonth() + 1}: la primera cuota la pagás con el cobro de <b>{nombreMes(primer.mes)}</b>.</>
-              : <>Esta tarjeta no tiene cierre y vencimiento cargados (Configuración → Tarjetas): la cuento en <b>{nombreMes(primer.mes)}</b>.</>
-            : <>Lo descontás en <b>{nombreMes(primer.mes)}</b> (mes de cobro).</>}
-        </div>
+        <ImpactoCompra tarjeta={tarjeta?.nombre} resumen={venc} impacto={primer} cuotas={n} monto={monto} moneda={usd ? "USD" : "ARS"} />
       </div>
 
-      {sinIngresos && <div className="gx-note amber">Sin ingresos cargados no puedo simular. Cargá tu sueldo en Gestión → Sueldos.</div>}
+      {sinIngresos && <div className="gx-note amber">Sin ingresos cargados no puedo simular. Cargá tu sueldo en Plan → Sueldos.</div>}
 
       {veredicto && (
         <div className={`gx-card gx-verd gx-verd--${veredicto}`}>
