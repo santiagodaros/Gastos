@@ -11,7 +11,12 @@ export interface PlanConfig {
   ajustes: { mes: number; pct: number }[];   // aumentos de sueldo (mes del año, %)
   eventos: PlanItem[];                       // gastos extra / recurrentes puntuales (desde-hasta)
   aportes: PlanItem[];                       // ahorro planificado (reservas incluidas)
+  reservas?: ReservasCfg;                    // reservas que viven dentro de un mismo FCI
 }
+export interface RetiroReserva { id: string; metaId: number; nombre: string; monto: number; en: MesRef }
+export interface ReservasCfg { fciNombre: string; fciSaldo: number; fciFecha: string; metaIds: number[]; retiros: RetiroReserva[] }
+export const RESERVAS_VACIAS: ReservasCfg = { fciNombre: "FCI", fciSaldo: 0, fciFecha: "", metaIds: [], retiros: [] };
+
 export const CONFIG_VACIA: PlanConfig = { inflacion: 0, metaAhorro: 35, ajustes: [], eventos: [], aportes: [] };
 
 export interface PlanInputs {
@@ -98,4 +103,24 @@ export function margenCuota(base: PlanMes[], desdeIdx: number, n: number): numbe
   const tramo = base.slice(Math.max(0, desdeIdx), Math.max(0, desdeIdx) + n);
   if (tramo.length < n) return 0; // fuera del horizonte proyectado
   return Math.max(0, Math.min(...tramo.map((m) => m.libre - m.faltaMeta)));
+}
+
+export interface FilaReserva { metaId: number; nombre: string; saldos: number[]; minSaldo: number; primerNegativo: number | null }
+
+/** Saldo mes a mes de cada reserva: acumulado de hoy + aportes planificados (mismo nombre en `aportes`) − retiros planificados. */
+export function proyectarReservas(metas: { id: number; nombre: string; acumulado: number }[], cfg: PlanConfig, inicio: Mes, meses: number) {
+  const rc = cfg.reservas ?? RESERVAS_VACIAS;
+  const labels: Mes[] = Array.from({ length: meses }, (_, k) => sumarMes(inicio, k));
+  const filas: FilaReserva[] = metas.filter((m) => rc.metaIds.includes(m.id)).map((meta) => {
+    let saldo = meta.acumulado; const saldos: number[] = [];
+    labels.forEach((m) => {
+      const ap = cfg.aportes.filter((a) => a.moneda === "ARS" && a.nombre === meta.nombre && activo(a, m)).reduce((s, a) => s + a.monto, 0);
+      const re = rc.retiros.filter((r) => r.metaId === meta.id && r.en.anio === m.anio && r.en.mes === m.mes).reduce((s, r) => s + r.monto, 0);
+      saldo += ap - re; saldos.push(saldo);
+    });
+    const neg = saldos.findIndex((x) => x < 0);
+    return { metaId: meta.id, nombre: meta.nombre, saldos, minSaldo: Math.min(...saldos), primerNegativo: neg >= 0 ? neg : null };
+  });
+  const total = labels.map((_, i) => filas.reduce((s, f) => s + f.saldos[i], 0));
+  return { labels, filas, total };
 }

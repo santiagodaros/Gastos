@@ -7,6 +7,7 @@ import type { ViewId } from "../Sidebar";
 import Hoy from "../../views/Hoy/Hoy";
 import Movimientos from "../../views/Movimientos/Movimientos";
 import Plan from "../../views/Plan/Plan";
+import Ahorro from "../../views/Ahorro/Ahorro";
 import QuickSheet from "./QuickSheet";
 import ThemeSwitch from "./ThemeSwitch";
 import { useGx } from "./useGx";
@@ -71,7 +72,7 @@ function Inner({ renderLegacy }: Props) {
   else if (view === "hoy") body = <Hoy gx={gx} onVerMovs={() => pick("movs")} />;
   else if (view === "movs") body = <Movimientos gx={gx} />;
   else if (view === "plan") body = <Plan />;
-  else if (view === "ahorro") body = <div className="gx-legacy">{renderLegacy("metas")}</div>;
+  else if (view === "ahorro") body = <Ahorro renderMetas={() => renderLegacy("metas")} />;
   else body = (
     <>
       <button className="gx-chip gx-only-mob" onClick={() => setMobileMore(true)} style={{ marginBottom: 10 }}>‹ Más</button>
