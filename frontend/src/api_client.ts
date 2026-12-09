@@ -71,6 +71,8 @@ export interface GastoFijo {
   grupo_id: number;
   categoria: string;
   nota?: string | null;
+  /** Tarjeta con la que se paga (null/ausente = sale de cuenta). Requiere supabase/fijos_tarjeta.sql. */
+  tarjeta_id?: number | null;
 }
 export type GastoFijoCreate = Omit<GastoFijo, "id" | "grupo_id">;
 
@@ -407,7 +409,7 @@ export const gastosApi = {
 export const fijosApi = {
   list: async (anio: number, mes: number): Promise<GastoFijo[]> => {
     const { data, error } = await supabase
-      .from("gastos_fijos").select("id, nombre, monto, activo, moneda, mes, anio, grupo_id, categoria, nota");
+      .from("gastos_fijos").select("*");
     const all = ok(data, error, []) as GastoFijo[];
     // Temporal filtering in TypeScript (mirrors the SQL subquery from FastAPI)
     const { getActiveFijosForMonth } = await import("./lib/finance");
@@ -420,7 +422,7 @@ export const fijosApi = {
     const { data, error } = await supabase
       .from("gastos_fijos")
       .insert({ ...body, user_id: userId, grupo_id: 0 })
-      .select("id, nombre, monto, activo, moneda, mes, anio, grupo_id, categoria, nota")
+      .select("*")
       .single();
     const row = ok(data, error) as GastoFijo;
     await supabase.from("gastos_fijos").update({ grupo_id: row.id }).eq("id", row.id);
@@ -440,14 +442,14 @@ export const fijosApi = {
       // Same or earlier month → update in-place
       const { data, error } = await supabase
         .from("gastos_fijos").update(body).eq("id", id)
-        .select("id, nombre, monto, activo, moneda, mes, anio, grupo_id, categoria, nota").single();
+        .select("*").single();
       return ok(data, error);
     } else {
       // Future month → new version, history preserved
       const { data, error } = await supabase
         .from("gastos_fijos")
         .insert({ ...body, user_id: userId, grupo_id: existing.grupo_id })
-        .select("id, nombre, monto, activo, moneda, mes, anio, grupo_id, categoria, nota").single();
+        .select("*").single();
       return ok(data, error);
     }
   },
@@ -671,7 +673,7 @@ export const historialApi = {
     const [current, rateMap] = await Promise.all([getDolarRate(), cotizacionesApi.getMap()]);
     const rateFor = makeRateFor(rateMap, current);
     const [fijRes, ingRes, menRes, cuoRes, pauRes, ahorros] = await Promise.all([
-      supabase.from("gastos_fijos").select("id, nombre, monto, activo, moneda, mes, anio, grupo_id, categoria, nota"),
+      supabase.from("gastos_fijos").select("*"),
       supabase.from("ingresos").select("id, mes, anio, sueldo, otros"),
       supabase.from("gastos_mensuales").select("id, mes, anio, nombre, monto, categoria, moneda, nota"),
       supabase.from("cuotas").select("id, nombre, monto_cuota, cuota_actual, total_cuotas, mes_inicio, anio_inicio, activa, moneda, tarjeta_id, categoria").eq("activa", 1),
@@ -712,7 +714,7 @@ export const resumenCategoriasApi = {
     const [catRes, menRes, fijRes, cuoRes, pauRes] = await Promise.all([
       supabase.from("categorias").select("nombre, color").eq("activa", 1),
       supabase.from("gastos_mensuales").select("categoria, monto, moneda").eq("mes", mes).eq("anio", anio),
-      supabase.from("gastos_fijos").select("id, nombre, monto, activo, moneda, mes, anio, grupo_id, categoria, nota"),
+      supabase.from("gastos_fijos").select("*"),
       supabase.from("cuotas").select("id, monto_cuota, moneda, total_cuotas, mes_inicio, anio_inicio, activa, categoria").eq("activa", 1),
       supabase.from("cuotas_pausadas").select("cuota_id").eq("mes", mes).eq("anio", anio),
     ]);
@@ -992,7 +994,7 @@ export const planApi = {
   datos: async () => {
     const [ing, fij, cuo, gas, sob, dolar] = await Promise.all([
       supabase.from("ingresos").select("*"),
-      supabase.from("gastos_fijos").select("id, nombre, monto, activo, moneda, mes, anio, grupo_id, categoria, nota"),
+      supabase.from("gastos_fijos").select("*"),
       supabase.from("cuotas").select(CUOTA_COLS).eq("activa", 1),
       supabase.from("gastos_mensuales").select("mes, anio, monto, moneda"),
       sobresApi.list(),

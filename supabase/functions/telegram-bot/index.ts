@@ -17,6 +17,7 @@ import {
   norm, parseMonto, sumarMes, ultimoHabil, type Mes, type Tarjeta,
 } from "../_shared/core.ts";
 import { makeTools } from "../_shared/tools.ts";
+import { cargarPendiente, conciliarResumen, leerResumen, type Pendiente } from "../_shared/resumen.ts";
 
 const SUPABASE_URL      = Deno.env.get("SUPABASE_URL")!;
 const SERVICE_ROLE_KEY  = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
@@ -56,6 +57,8 @@ const HELP = `<b>Bot de Gastos</b>
 <i>«compré una heladera de 600 lucas en 6 cuotas con la visa»</i>
 <i>«¿cuánto llevo gastado en comida?»</i>
 <i>«si compro hoy con la visa, ¿cuándo me impacta?»</i>
+
+🧾 <b>Resumen de tarjeta</b>: mandame el PDF (sin epígrafe o con «resumen») y te digo qué falta cargar.
 
 💸 <b>Gasto rápido</b>
 <code>nafta 8000</code> · <code>12500 super compra del finde</code> · <code>apple 20 usd</code>
@@ -206,7 +209,43 @@ async function uploadComprobante(fileId: string, mime?: string): Promise<string 
   return error ? null : path;
 }
 
+// ── Resumen de tarjeta (PDF): lo concilia contra lo cargado ───
+async function descargarTelegram(fileId: string): Promise<Uint8Array | null> {
+  const r = await (await tg("getFile", { file_id: fileId })).json();
+  const path = r?.result?.file_path;
+  if (!path) return null;
+  const res = await fetch(`https://api.telegram.org/file/bot${BOT_TOKEN}/${path}`);
+  return res.ok ? new Uint8Array(await res.arrayBuffer()) : null;
+}
+
+/** true si era un resumen y ya respondió; false → seguir como comprobante. */
+async function handleResumen(msg: any, chatId: number): Promise<boolean> {
+  const doc = msg.document;
+  if (!doc || !(doc.mime_type === "application/pdf" || /\.pdf$/i.test(doc.file_name ?? ""))) return false;
+  const cap0 = norm((msg.caption ?? "").trim());
+  if (cap0 && !cap0.startsWith("resumen")) return false; // PDF con monto en el epígrafe = comprobante
+  try {
+    const bytes = await descargarTelegram(doc.file_id);
+    const parsed = bytes ? await leerResumen(bytes) : null;
+    if (!parsed) return false;
+    const rep = await conciliarResumen(db, APP_USER_ID, await ops.tarjetas(), parsed);
+    let kb: unknown;
+    if (rep.pendiente) {
+      const id = crypto.randomUUID();
+      const { error } = await db.storage.from("comprobantes").upload(`resumen-pend/${id}.json`, new Blob([JSON.stringify(rep.pendiente)], { type: "application/json" }));
+      if (!error) kb = { inline_keyboard: [[{ text: `➕ Cargar ${rep.pendiente.filas.length} faltantes en ${rep.pendiente.tarjetaNombre}`, callback_data: `r:${id}` }]] };
+    }
+    await sendMessage(chatId, rep.texto, kb);
+    return true;
+  } catch (e) {
+    console.error("resumen:", (e as Error).message);
+    await sendMessage(chatId, `⚠️ No pude leer el resumen (${esc((e as Error).message)}). Usá «Conciliar resumen» en la app.`);
+    return true;
+  }
+}
+
 async function handleComprobante(msg: any, chatId: number) {
+  if (await handleResumen(msg, chatId)) return;
   const caption = (msg.caption ?? "").trim();
   if (!caption) { await sendMessage(chatId, "📎 Recibí el comprobante. Reenvialo con el monto en el epígrafe, ej: <code>50000 alquiler</code>"); return; }
   let tokens: string[] = caption.split(/\s+/);
@@ -439,6 +478,16 @@ Deno.serve(async (req) => {
         await ops.borrar(code === "c" ? "cuotas" : "gasto", parseInt(idStr));
         await answerCallback(cq.id, "Deshecho ✓");
         if (cq.message?.chat?.id && cq.message?.message_id) await editMessageText(cq.message.chat.id, cq.message.message_id, "🗑️ <i>Deshecho y eliminado.</i>");
+      } catch (e) { await answerCallback(cq.id, "Error: " + (e as Error).message); }
+    } else if (action === "r" && code) {
+      try {
+        const path = `resumen-pend/${code}.json`;
+        const { data: blob, error } = await db.storage.from("comprobantes").download(path);
+        if (error || !blob) throw new Error("ya se cargó o venció");
+        const n = await cargarPendiente(db, APP_USER_ID, await ops.categorias(), await ops.tarjetas(), JSON.parse(await blob.text()) as Pendiente);
+        await db.storage.from("comprobantes").remove([path]);
+        await answerCallback(cq.id, `Cargados ${n} ✓`);
+        if (cq.message?.chat?.id && cq.message?.message_id) await editMessageText(cq.message.chat.id, cq.message.message_id, `✅ <b>${n} gastos cargados</b> del resumen. Revisalos en la app (Movimientos).`);
       } catch (e) { await answerCallback(cq.id, "Error: " + (e as Error).message); }
     } else await answerCallback(cq.id);
     return new Response("ok");

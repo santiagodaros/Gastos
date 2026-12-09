@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "sync:shared": "cp src/lib/galiciaParser.ts ../supabase/functions/_shared/galiciaParser.ts && sed -i '1i // COPIA de frontend/src/lib/galiciaParser.ts — no editar acá: corré `npm run sync:shared` desde frontend/.' ../supabase/functions/_shared/galiciaParser.ts",
     "tauri": "tauri",
     "api": "cd .. && python -m uvicorn api.main:app --port 8765 --reload",
     "dev:full": "concurrently -n API,TAURI -c cyan,magenta \"npm run api\" \"npm run tauri dev\""

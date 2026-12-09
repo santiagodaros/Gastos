@@ -27,9 +27,42 @@ export function sumarMes(x: Mes, n: number): Mes {
   const i = x.anio * 12 + (x.mes - 1) + n;
   return { anio: Math.floor(i / 12), mes: (i % 12) + 1 };
 }
+// ── Feriados argentinos (para el último día hábil de cobro) ──────────────
+// Inamovibles, trasladables (ley 27.399), Carnaval, Jueves/Viernes Santo (cierre bancario)
+// y los puentes turísticos decretados. Si falta algún puente futuro, agregalo en PUENTES.
+const PUENTES = new Set<string>(["2026-03-23", "2026-07-10", "2026-12-07"]);
+const _fk = (y: number, m: number, d: number) => `${y}-${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+const _dow = (y: number, m: number, d: number) => new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+function _pascua(y: number): { m: number; d: number } {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, mm = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mes = Math.floor((h + l - 7 * mm + 114) / 31), dia = ((h + l - 7 * mm + 114) % 31) + 1;
+  return { m: mes, d: dia };
+}
+const _cacheFer = new Map<number, Set<string>>();
+function feriadosDe(y: number): Set<string> {
+  const hit = _cacheFer.get(y); if (hit) return hit;
+  const s = new Set<string>();
+  for (const [m, d] of [[1, 1], [3, 24], [4, 2], [5, 1], [5, 25], [6, 20], [7, 9], [12, 8], [12, 25]]) s.add(_fk(y, m, d));
+  // trasladables: martes/miércoles → lunes anterior; jueves/viernes → lunes siguiente
+  for (const [m, d] of [[6, 17], [8, 17], [10, 12], [11, 20]]) {
+    const w = _dow(y, m, d); let dd = d, mm = m;
+    if (w === 2 || w === 3) dd = d - (w - 1);
+    else if (w === 4 || w === 5) dd = d + (8 - w);
+    const t = new Date(Date.UTC(y, mm - 1, dd)); s.add(_fk(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate()));
+  }
+  const p = _pascua(y);
+  for (const off of [-48, -47, -3, -2]) { const t = new Date(Date.UTC(y, p.m - 1, p.d + off)); s.add(_fk(t.getUTCFullYear(), t.getUTCMonth() + 1, t.getUTCDate())); }
+  _cacheFer.set(y, s); return s;
+}
+export const esFeriado = (y: number, m: number, d: number) => { const k = _fk(y, m, d); return PUENTES.has(k) || feriadosDe(y).has(k); };
+export const esHabil = (y: number, m: number, d: number) => { const w = _dow(y, m, d); return w !== 0 && w !== 6 && !esFeriado(y, m, d); };
+
 export function ultimoHabil(anio: number, mes: number): YMD {
   let d = diasDelMes(anio, mes);
-  while ([0, 6].includes(new Date(Date.UTC(anio, mes - 1, d)).getUTCDay())) d--;
+  while (!esHabil(anio, mes, d)) d--;
   return { y: anio, m: mes, d };
 }
 export function cicloDe(f: YMD): Mes {

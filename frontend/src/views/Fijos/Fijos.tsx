@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { fijosApi, categoriasApi, type GastoFijo, type GastoFijoCreate, type Categoria } from "../../api_client";
+import { fijosApi, categoriasApi, tarjetasApi, type GastoFijo, type GastoFijoCreate, type Categoria, type Tarjeta } from "../../api_client";
 import { getCotizacionDolar } from "../../lib/finance";
 import { Card } from "../../components/Card";
 import { Modal, ConfirmModal } from "../../components/Modal";
@@ -30,6 +30,7 @@ export default function Fijos() {
 
   const [items, setItems]       = useState<GastoFijo[]>([]);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [tarjetas, setTarjetas] = useState<Tarjeta[]>([]);
   const [dolarRate, setDolarRate] = useState(0);
   const [loading, setLoading]   = useState(true);
   const [saving, setSaving]     = useState(false);
@@ -55,6 +56,7 @@ export default function Fijos() {
   useEffect(() => {
     getCotizacionDolar().then(setDolarRate).catch(() => {});
     categoriasApi.list().then(setCategorias).catch(() => {});
+    tarjetasApi.list().then(setTarjetas).catch(() => {});
   }, []);
 
   function openAdd() {
@@ -65,7 +67,7 @@ export default function Fijos() {
 
   function openEdit(item: GastoFijo) {
     // mes/anio = currently viewed month, so the change applies "from here forward"
-    setForm({ nombre: item.nombre, monto: item.monto, activo: item.activo, moneda: item.moneda, mes, anio, categoria: item.categoria || "Sin categoría", nota: item.nota ?? null });
+    setForm({ nombre: item.nombre, monto: item.monto, activo: item.activo, moneda: item.moneda, mes, anio, categoria: item.categoria || "Sin categoría", nota: item.nota ?? null, ...(item.tarjeta_id !== undefined ? { tarjeta_id: item.tarjeta_id } : {}) });
     setEditItem(item);
     setModal("edit");
   }
@@ -150,6 +152,7 @@ export default function Fijos() {
                 <tr key={item.id} style={{ opacity: item.activo ? 1 : 0.45 }}>
                   <td>
                     <span style={{ color: "var(--text-primary)", fontWeight: "var(--font-medium)" }}>{item.nombre}</span>
+                    {item.tarjeta_id ? <div style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)", marginTop: 2 }}>💳 {tarjetas.find((t) => t.id === item.tarjeta_id)?.nombre ?? "Tarjeta"}</div> : null}
                     {item.nota && <div style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)", marginTop: 2 }}>{item.nota}</div>}
                   </td>
                   <td>
@@ -242,6 +245,13 @@ export default function Fijos() {
                   <option value={0}>Inactivo</option>
                 </select>
               </div>
+            </div>
+            <div className="form__field">
+              <label className="form__label">Se paga con</label>
+              <select className="form__select" value={form.tarjeta_id ?? ""} onChange={(e) => setForm({ ...form, tarjeta_id: e.target.value ? parseInt(e.target.value) : null })}>
+                <option value="">Cuenta / débito / efectivo</option>
+                {tarjetas.filter((t) => t.activa !== 0).map((t) => <option key={t.id} value={t.id}>{t.nombre} ···{t.ultimos_4}</option>)}
+              </select>
             </div>
             <div className="form__field">
               <label className="form__label">Nota <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0 }}>(opcional)</span></label>
