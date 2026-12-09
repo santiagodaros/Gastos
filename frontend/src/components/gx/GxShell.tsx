@@ -8,12 +8,14 @@ import Hoy from "../../views/Hoy/Hoy";
 import Movimientos from "../../views/Movimientos/Movimientos";
 import Plan from "../../views/Plan/Plan";
 import Ahorro from "../../views/Ahorro/Ahorro";
+import Cierre from "../../views/Cierre/Cierre";
+import Suscripciones from "../../views/Suscripciones/Suscripciones";
 import QuickSheet from "./QuickSheet";
 import ThemeSwitch from "./ThemeSwitch";
 import { useGx } from "./useGx";
 import "../../styles/gx.css";
 
-type GxView = "hoy" | "movs" | "plan" | "ahorro" | Exclude<ViewId, "dashboard" | "metas">;
+type GxView = "hoy" | "movs" | "plan" | "ahorro" | "cierre" | "subs" | Exclude<ViewId, "dashboard" | "metas">;
 type Item = { id: GxView; label: string; d: string };
 
 const MAIN: Item[] = [
@@ -23,6 +25,8 @@ const MAIN: Item[] = [
   { id: "ahorro", label: "Ahorro", d: "M12 3v18M7 8c0-2 2-3 5-3s5 1 5 3-2 3-5 3-5 1-5 3 2 3 5 3 5-1 5-3" },
 ];
 const MORE: Item[] = [
+  { id: "cierre", label: "Cierre del mes", d: "M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" },
+  { id: "subs", label: "Suscripciones USD", d: "M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" },
   { id: "gastos", label: "Gastos mensuales", d: "M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" },
   { id: "fijos", label: "Gastos fijos", d: "M3 11l9-8 9 8M5 10v10h14V10" },
   { id: "cuotas", label: "Cuotas", d: "M2 6h20v12H2zM2 10h20" },
@@ -55,7 +59,7 @@ function Inner({ renderLegacy }: Props) {
   };
   const pick = (v: GxView) => { setMobileMore(false); setView(v); };
 
-  const isLegacy = MORE_IDS.has(view);
+  const backChip = <button className="gx-chip gx-only-mob" onClick={() => setMobileMore(true)} style={{ marginBottom: 10 }}>‹ Más</button>;
   let body: React.ReactNode;
   if (mobileMore) body = (
     <>
@@ -72,6 +76,8 @@ function Inner({ renderLegacy }: Props) {
   else if (view === "hoy") body = <Hoy gx={gx} onVerMovs={() => pick("movs")} />;
   else if (view === "movs") body = <Movimientos gx={gx} />;
   else if (view === "plan") body = <Plan />;
+  else if (view === "cierre") body = <>{backChip}<Cierre gx={gx} /></>;
+  else if (view === "subs") body = <>{backChip}<Suscripciones /></>;
   else if (view === "ahorro") body = <Ahorro renderMetas={() => renderLegacy("metas")} />;
   else body = (
     <>
@@ -85,7 +91,7 @@ function Inner({ renderLegacy }: Props) {
     <NavContext.Provider value={go}>
       <div className="gx">
         <div className="gx-wrap">{body}</div>
-        {!isLegacy && !mobileMore && view !== "ahorro" && <button className="gx-fab" aria-label="Cargar gasto" onClick={() => setSheet(true)}>+</button>}
+        {!MORE_IDS.has(view) && !mobileMore && view !== "ahorro" && <button className="gx-fab" aria-label="Cargar gasto" onClick={() => setSheet(true)}>+</button>}
         <nav className="gx-tabs" aria-label="Navegación">
           <div className="gx-brand gx-only-desk">Gastos</div>
           {MAIN.map((t) => (
@@ -93,7 +99,7 @@ function Inner({ renderLegacy }: Props) {
           <div className="gx-navlbl gx-only-desk">Gestión</div>
           {MORE.map((t) => (
             <button key={t.id} className={`gx-tab gx-only-desk ${activo(t.id) ? "on" : ""}`} onClick={() => pick(t.id)}><Icon d={t.d} />{t.label}</button>))}
-          <button className={`gx-tab gx-only-mob ${mobileMore || (isLegacy && !mobileMore) ? "on" : ""}`} onClick={() => setMobileMore(true)}><Icon d="M5 12h.01M12 12h.01M19 12h.01" />Más</button>
+          <button className={`gx-tab gx-only-mob ${mobileMore || (MORE_IDS.has(view) && !mobileMore) ? "on" : ""}`} onClick={() => setMobileMore(true)}><Icon d="M5 12h.01M12 12h.01M19 12h.01" />Más</button>
           <div className="gx-navfoot gx-only-desk">
             <ThemeSwitch mode={mode} onChange={setMode} />
             <button className="gx-tab" onClick={signOut}><Icon d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />Cerrar sesión</button>
