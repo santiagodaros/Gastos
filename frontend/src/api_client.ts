@@ -425,8 +425,12 @@ export const fijosApi = {
       .select("*")
       .single();
     const row = ok(data, error) as GastoFijo;
-    await supabase.from("gastos_fijos").update({ grupo_id: row.id }).eq("id", row.id);
-    return { ...row, grupo_id: row.id };
+    // Con supabase/fijos_grupo_atomico.sql el grupo ya viene asignado; sin ella, lo completamos acá.
+    if (!row.grupo_id) {
+      await supabase.from("gastos_fijos").update({ grupo_id: row.id }).eq("id", row.id);
+      return { ...row, grupo_id: row.id };
+    }
+    return row;
   },
 
   /** Vigentes del mes, incluidos los que quedaron inactivos (para poder reactivarlos). */
