@@ -3,7 +3,7 @@
  * Responde: ¿está todo? ¿qué falta? ¿qué sobra? ¿cuadra el total?
  */
 import type { ParsedStatement, StmtTx } from "./galiciaParser";
-import { cicloDe, mesDeImpacto, parseISO, type Mes } from "./ciclo";
+import { cicloDe, mesDeImpacto, parseISO, sumarMes, type Mes } from "./ciclo";
 import { cuotaEnMes } from "./finance";
 
 export interface AppGasto { id: number; nombre: string; monto: number; moneda: string; fecha?: string | null; tarjeta_id?: number | null; categoria?: string }
@@ -83,6 +83,14 @@ export interface Conciliacion {
   totalResumen: { ars: number; usd: number; consumos: number; cuotas: number; cargos: number };
   /** Lo que la app ya tiene cargado para esta tarjeta en el mes (ARS). */
   totalApp: number;
+  /** Lo mismo en dólares (gastos y cuotas en USD de la tarjeta). */
+  totalAppUsd: number;
+  /** Total a pagar − (consumos + cargos): pagos y saldo del resumen anterior que el banco arrastra. */
+  ajusteSaldo: number | null;
+  /** ¿Leí todo? Lo que sumé vs. el «total de consumos» que imprime el banco. */
+  lectura: { ok: boolean; leidoArs: number; impresoArs: number; leidoUsd: number; impresoUsd: number } | null;
+  /** «Cuotas a vencer» del banco vs. lo que tenés en la app para esos meses de cobro. */
+  futuras: { anio: number; mes: number; banco: number; app: number }[];
 }
 
 interface Par { i: number; j: number; score: number }
@@ -172,8 +180,25 @@ export function conciliar(inp: {
     inp.gastos.filter((g) => noUsd(g) && tarjetaId !== null && (g.tarjeta_id === tarjetaId || usadosG.has(g.id))).reduce((s, g) => s + g.monto, 0) +
     cEsperadas.filter((c) => noUsd(c) && (usadasC.has(c.id) || c.tarjeta_id === tarjetaId)).reduce((s, c) => s + c.monto_cuota, 0);
 
+  const usdTx = [...compras, ...cuotasTx].filter((t) => t.moneda === "USD").reduce((s, t) => s + t.monto, 0);
+  const totalAppUsd =
+    inp.gastos.filter((g) => g.moneda === "USD" && tarjetaId !== null && (g.tarjeta_id === tarjetaId || usadosG.has(g.id))).reduce((s, g) => s + g.monto, 0) +
+    cEsperadas.filter((c) => c.moneda === "USD" && (usadasC.has(c.id) || c.tarjeta_id === tarjetaId)).reduce((s, c) => s + c.monto_cuota, 0);
+  const consumosLeidos = consumos + cuotasSum;
+  const imp = parsed.consumosImpresos;
+  const lectura = imp ? { ok: Math.abs(consumosLeidos - imp.ars) < 1 && Math.abs(usdTx - imp.usd) < 0.05, leidoArs: consumosLeidos, impresoArs: imp.ars, leidoUsd: usdTx, impresoUsd: imp.usd } : null;
+  const ajusteSaldo = parsed.totalAPagar ? Math.round((parsed.totalAPagar.ars - (consumosLeidos + cargosSum)) * 100) / 100 : null;
+
+  // Cuotas futuras: el 1er mes del banco es el del próximo resumen → se paga con el cobro de su vencimiento.
+  const base: Mes = parsed.proximoVencimiento ? cicloDe(parseISO(parsed.proximoVencimiento)) : sumarMes({ anio, mes }, 1);
+  const futuras = (parsed.cuotasAVencer ?? []).map((c, k) => {
+    const m = sumarMes(base, k);
+    const app = tarjetaId === null ? 0 : inp.cuotas.filter((q) => (q.activa ?? 1) && q.moneda !== "USD" && q.tarjeta_id === tarjetaId).reduce((s, q) => s + cuotaEnMes(q as never, m.anio, m.mes), 0);
+    return { anio: m.anio, mes: m.mes, banco: c.monto, app };
+  });
+
   return {
-    compras: filas, cuotas: filasC, gastosSinResumen, cuotasSinResumen, cargos: parsed.cargos,
+    compras: filas, cuotas: filasC, totalAppUsd, ajusteSaldo, lectura, futuras, gastosSinResumen, cuotasSinResumen, cargos: parsed.cargos,
     totalResumen: { ars: consumos + cuotasSum + cargosSum, usd, consumos, cuotas: cuotasSum, cargos: cargosSum }, totalApp,
   };
 }
