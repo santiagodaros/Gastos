@@ -67,3 +67,17 @@ export function proyectarPlan(p: PlanInputs): PlanMes[] {
   }
   return out;
 }
+
+export interface SugerenciaFondo { envio: number[]; acumulado: number[]; mesLlegada: number | null }
+
+/** Cuánto mandar al fondo cada mes: lo que falta para la meta de ahorro, sin pasarte de lo libre ni del objetivo. */
+export function sugerirFondo(meses: PlanMes[], acumuladoHoy: number, objetivo: number): SugerenciaFondo {
+  let acum = acumuladoHoy; let llegada: number | null = acum >= objetivo ? -1 : null;
+  const envio: number[] = []; const acumulado: number[] = [];
+  meses.forEach((m, i) => {
+    const e = Math.max(0, Math.min(m.faltaMeta, Math.max(m.libre, 0), objetivo - acum));
+    acum += e; envio.push(e); acumulado.push(acum);
+    if (llegada === null && acum >= objetivo) llegada = i;
+  });
+  return { envio, acumulado, mesLlegada: llegada };
+}
