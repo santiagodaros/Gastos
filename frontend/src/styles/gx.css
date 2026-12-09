@@ -134,3 +134,9 @@
 
 .gx-verd--ok{background:var(--g-green-soft)} .gx-verd--justo{background:var(--g-amber-soft)} .gx-verd--no{background:var(--g-rose-soft)}
 .gx-verd h2{color:var(--g-ink);opacity:.7}
+
+.gx-tbl{border-collapse:collapse;font-size:13px;white-space:nowrap;min-width:100%}
+.gx-tbl th,.gx-tbl td{padding:8px 10px;text-align:right;border-top:1px solid var(--g-line);font-variant-numeric:tabular-nums}
+.gx-tbl thead th{border-top:0;color:var(--g-mute);font-weight:600;font-size:12px}
+.gx-tbl tbody th{text-align:left;font-weight:600;position:sticky;left:0;background:var(--g-card);padding-right:16px}
+.gx-tbl-total td,.gx-tbl-total th{font-weight:700}
