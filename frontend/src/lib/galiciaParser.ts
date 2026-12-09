@@ -26,6 +26,13 @@ export interface ParsedStatement {
   /** Fechas del resumen (YYYY-MM-DD) si se pudieron leer. */
   cierre?: string;
   vencimiento?: string;
+  proximoCierre?: string;
+  proximoVencimiento?: string;
+  /** Totales que imprime el banco, para controlar que leímos todo. */
+  consumosImpresos?: { ars: number; usd: number };
+  totalAPagar?: { ars: number; usd: number };
+  /** «Cuotas a vencer» que informa el banco (mes del resumen donde cae cada una, en orden). */
+  cuotasAVencer?: { anio: number; mes: number; monto: number }[];
 }
 
 const MESES: Record<string, string> = {
@@ -42,7 +49,6 @@ const CUOTA_RE = /\b(\d{2}\/\d{2})\b/;
 const SKIP_RE = /SALDO|SU PAGO|PAGO MINIMO|SUBTOTAL|TOTAL|CONSOLIDADO|L[IÍ]MITE|TASA|PENDIENTE|ANTERIOR/i;
 // Impuestos y cargos de la tarjeta: no son compras, pero se pagan con el resumen.
 const CARGO_RE = /PERCEP|DEV PER|\bIVA\b|INTERES|IIBB|\bRG\b|CREDITO PROV|SELLOS|COMISI|MANTENIMIENTO|IMPUESTO|CARGO/i;
-const DATE_ANY_RE = /(\d{2})-([A-Za-zÁÉÍÓÚáéíóú]{3}|\d{2})-(\d{2})/;
 
 function parseMonto(s: string): number {
   return parseFloat(s.replace(/\./g, "").replace(",", ".")) || 0;
@@ -56,15 +62,32 @@ function toISO(dd: string, mon: string, yy: string): string | null {
 
 export function parseGaliciaStatement(lines: string[]): ParsedStatement {
   const text = lines.join("\n");
-  const tarjeta: ParsedStatement["tarjeta"] =
-    /MASTERCARD/i.test(text) ? "MASTERCARD" : /VISA/i.test(text) ? "VISA" : null;
+  const cab = /^Tarjeta Cr[eé]dito\s+(VISA|MASTERCARD)/im.exec(text)?.[1]?.toUpperCase() as "VISA" | "MASTERCARD" | undefined;
+  const tarjeta: ParsedStatement["tarjeta"] = cab ?? (/MASTERCARD/i.test(text) ? "MASTERCARD" : /VISA/i.test(text) ? "VISA" : null);
 
   const transacciones: StmtTx[] = [];
   const cargos: StmtTx[] = [];
-  const { cierre, vencimiento } = leerFechasResumen(lines);
+  const meta = leerMetaResumen(lines);
 
+  // «Zona de saldo anterior»: desde SALDO ANTERIOR hasta el detalle. Pagos y devoluciones de
+  // impuestos de resúmenes viejos viven ahí y NO son consumos ni cargos de este período.
+  let zonaSaldo = false;
   for (const line of lines) {
+    if (/^SALDO ANTERIOR/i.test(line)) { zonaSaldo = true; continue; }
+    if (zonaSaldo) {
+      if (/SALDO PENDIENTE|TOTAL CONSUMOS|DETALLE DEL CONSUMO|SUBTOTAL/i.test(line)) zonaSaldo = false; else continue;
+    }
     if (SKIP_RE.test(line)) continue;
+
+    // Percepciones/impuestos sin fecha (Mastercard): «PERCEPCION IVA DTO 354/18 6.470,70».
+    if (!DATE_START_RE.test(line) && /^(PERCEP|PERC\b|IMPUESTO|IVA\b|INTERES|COMISI|SELLOS|IIBB|CARGO)/i.test(line)) {
+      const am = [...line.matchAll(AMOUNT_RE)];
+      if (am.length) {
+        const last = am[am.length - 1];
+        cargos.push({ fecha: meta.cierre ?? "", descripcion: line.replace(AMOUNT_RE, "").replace(/\s+/g, " ").trim(), monto: parseMonto(last[2]) * (last[1] === "-" ? -1 : 1), moneda: "ARS", tipo: "compra" });
+      }
+      continue;
+    }
 
     const m = DATE_START_RE.exec(line);
     if (!m) continue;
@@ -83,17 +106,19 @@ export function parseGaliciaStatement(lines: string[]): ParsedStatement {
     const monto = parseMonto(last[2]) * (last[1] === "-" ? -1 : 1);
     if (monto === 0) continue;
 
-    const moneda: StmtTx["moneda"] = /USD|U\$S/i.test(line) ? "USD" : "ARS";
+    // Compras en el exterior traen «(USA,USD, 2,99)» o «(USA,ARS, 25599,00)»: el importe de la columna es en dólares.
+    const moneda: StmtTx["moneda"] = /USD|U\$S|\([A-Z]{2,3},(?:USD|ARS),/i.test(line) ? "USD" : "ARS";
     const cuotaMatch = rest.match(CUOTA_RE);
 
     // Descripción: saco paréntesis USD, corto en el comprobante/monto, limpio
     // flags iniciales (K, *), token de cuota y "USD" colgado.
-    let desc = rest.replace(/\(USA,USD,[^)]*\)/i, " ");
+    let desc = rest.replace(/\([A-Z]{2,3},(?:USD|ARS),[^)]*\)/i, " ");
     const cut = desc.search(/\s+\d{5,}\b|\s+-?\d{1,3}(?:\.\d{3})*,\d{2}/);
     if (cut > 0) desc = desc.slice(0, cut);
     desc = desc
       .replace(/\b\d{2}\/\d{2}\b/, "")
       .replace(/\s+C\.?\s*$/i, "")
+      .replace(/[\s(]+$/, "")
       .replace(/^[*K]\s+/i, "")
       .replace(/\bUSD\b\s*$/i, "")
       .replace(/\s+/g, " ")
@@ -110,23 +135,53 @@ export function parseGaliciaStatement(lines: string[]): ParsedStatement {
     if (!cuotaMatch && CARGO_RE.test(line)) cargos.push(tx); else transacciones.push(tx);
   }
 
-  return { tarjeta, transacciones, cargos, cierre, vencimiento };
+  return { tarjeta, transacciones, cargos, ...meta };
 }
 
-/** Busca "CIERRE … dd-mm-aa" y "VENCIMIENTO … dd-mm-aa" (prefiere las líneas "ACTUAL"). Mejor esfuerzo. */
-export function leerFechasResumen(lines: string[]): { cierre?: string; vencimiento?: string } {
-  const buscar = (kw: RegExp): string | undefined => {
-    const cand: { actual: boolean; iso: string }[] = [];
-    for (const line of lines) {
-      const i = line.search(kw);
-      if (i < 0) continue;
-      const m = DATE_ANY_RE.exec(line.slice(i));
-      const iso = m ? toISO(m[1], m[2], m[3]) : null;
-      if (iso) cand.push({ actual: /ACTUAL|PROX|PRÓX/i.test(line) && !/ANTERIOR/i.test(line), iso });
+const MES_LARGO: Record<string, number> = { enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7, agosto: 8, septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12 };
+const ARS_RE = /(-?)(\d{1,3}(?:\.\d{3})*,\d{2})/g;
+
+/** Metadatos del resumen: fechas, totales impresos y cuotas a vencer. Mejor esfuerzo. */
+export function leerMetaResumen(lines: string[]): Pick<ParsedStatement, "cierre" | "vencimiento" | "proximoCierre" | "proximoVencimiento" | "consumosImpresos" | "totalAPagar" | "cuotasAVencer"> {
+  const out: ReturnType<typeof leerMetaResumen> = {};
+  const fecha = (d: string, m: string, y: string) => toISO(d, m, y);
+
+  // Fila de fechas sin etiquetas: cierre ant., vto ant., CIERRE, [VTO], próx. cierre, próx. vto.
+  const DATE_ALL = /(\d{2})-([A-Za-z]{3})-(\d{2})/g;
+  const fila = lines.find((l) => (l.match(DATE_ALL) ?? []).length >= 5 && !/\d,\d{2}/.test(l));
+  if (fila) {
+    const f = [...fila.matchAll(DATE_ALL)].map((x) => fecha(x[1], x[2], x[3])).filter(Boolean) as string[];
+    out.cierre = f[2];
+    if (f.length >= 6) { out.vencimiento = f[3]; out.proximoCierre = f[4]; out.proximoVencimiento = f[5]; }
+    else { out.proximoCierre = f[3]; out.proximoVencimiento = f[4]; }
+  }
+  // Vencimiento explícito: «Fecha Vencimiento : 04/12/26», o una línea con una sola fecha (Mastercard).
+  for (const l of lines) {
+    const m = /Fecha Vencimiento\s*:?\s*(\d{2})\/(\d{2})\/(\d{2})/i.exec(l);
+    if (m) { out.vencimiento = fecha(m[1], m[2], m[3]) ?? out.vencimiento; break; }
+  }
+  if (!out.vencimiento) {
+    const solo = lines.find((l) => /^\d{2}-[A-Za-z]{3}-\d{2}$/.test(l.trim()));
+    if (solo) { const m = /(\d{2})-([A-Za-z]{3})-(\d{2})/.exec(solo)!; out.vencimiento = fecha(m[1], m[2], m[3]) ?? undefined; }
+  }
+
+  const amounts = (l: string) => [...l.matchAll(ARS_RE)].map((m) => parseMonto(m[2]) * (m[1] === "-" ? -1 : 1));
+  const ci = lines.findIndex((l) => /TOTAL CONSUMOS/i.test(l));
+  if (ci >= 0) { const a = amounts(lines[ci]).slice(-2); out.consumosImpresos = { ars: a.length === 2 ? a[0] : (a[0] ?? 0), usd: a.length === 2 ? a[1] : 0 }; }
+  const ti = lines.findIndex((l) => /^TOTAL A PAGAR/i.test(l));
+  if (ti >= 0) {
+    let a = amounts(lines[ti]);
+    if (!a.length && ti > 0) a = amounts(lines[ti - 1]);   // Visa imprime los importes en la línea anterior
+    if (a.length) out.totalAPagar = { ars: a[0], usd: a[1] ?? 0 };
+  }
+
+  const vi = lines.findIndex((l) => /^Cuotas a vencer/i.test(l));
+  if (vi >= 0) {
+    const meses = [...(lines[vi + 1] ?? "").matchAll(/([A-Za-záéíóú]+)[\/-](\d{2})/g)];
+    const montos = [...(lines[vi + 2] ?? "").matchAll(/\$\s*(\d{1,3}(?:\.\d{3})*,\d{2})/g)].map((m) => parseMonto(m[1]));
+    if (meses.length && meses.length === montos.length) {
+      out.cuotasAVencer = meses.map((m, i) => ({ anio: 2000 + parseInt(m[2]), mes: MES_LARGO[m[1].toLowerCase()] ?? 0, monto: montos[i] })).filter((c) => c.mes > 0);
     }
-    return (cand.find((c) => c.actual) ?? cand[0])?.iso;
-  };
-  const cierre = buscar(/CIERRE/i);
-  const vencimiento = buscar(/VENC/i);
-  return { cierre, vencimiento };
+  }
+  return out;
 }

@@ -220,7 +220,18 @@ export default function ImportResumen({ anio, mes, onClose, onApplied }: Props) 
           <span>A agregar<b>{ars(aAgregar)}</b></span>
           <span>Diferencia<b style={{ color: cuadra ? "var(--g-green)" : "var(--g-rose)" }}>{ars(diferencia)}</b></span>
         </div>
-        {con.totalResumen.usd !== 0 && <div className="gx-mute" style={{ marginTop: 6 }}>Además hay consumos en dólares: {money(con.totalResumen.usd, "USD")} (no entran en la comparación en pesos).</div>}
+        {con.totalResumen.usd !== 0 && <div className="gx-mute" style={{ marginTop: 6 }}>Además hay consumos en dólares: {money(con.totalResumen.usd, "USD")}; en la app tenés {money(con.totalAppUsd, "USD")} (no entran en la comparación en pesos).</div>}
+        {con.lectura && (con.lectura.ok
+          ? <div className="gx-mute" style={{ marginTop: 6 }}>✓ Lectura completa: leí {ars(con.lectura.leidoArs)}, igual al «Total consumos» impreso.</div>
+          : <div className="gx-note amber" style={{ marginTop: 6 }}>No pude leer todo el PDF: leí {ars(con.lectura.leidoArs)} y el resumen imprime {ars(con.lectura.impresoArs)}. Puede faltar alguna línea; revisá a mano.</div>)}
+        {con.ajusteSaldo !== null && Math.abs(con.ajusteSaldo) >= 0.5 && <div className="gx-mute" style={{ marginTop: 6 }}>El «Total a pagar» del banco difiere en {ars(con.ajusteSaldo)} de consumos + cargos: es saldo/pagos del resumen anterior, no entra en la comparación.</div>}
+        {con.futuras.some((f) => f.banco > f.app + 1) && (
+          <details className="gx-help" style={{ marginTop: 8 }}>
+            <summary>Cuotas a vencer: el banco tiene más que tu app</summary>
+            <div className="gx-mute">{con.futuras.filter((f) => f.banco > f.app + 1).map((f) => (
+              <div key={`${f.anio}-${f.mes}`}>{cap(nombreMes(f.mes))} {f.anio}: banco {ars(f.banco)} · app {ars(f.app)}</div>))}
+              <div style={{ marginTop: 4 }}>Puede ser una compra en cuotas que todavía no cargaste (o con otra tarjeta).</div></div>
+          </details>)}
       </div>
 
       <div className="ir-meta">
