@@ -4,14 +4,18 @@
   --g-accent:#0f766e; --g-on-accent:#fff; --g-teal:#0f766e; --g-teal-2:#14b8a6; --g-teal-soft:#d9f1ee;
   --g-amber:#d97706; --g-amber-soft:#fdf0d8; --g-rose:#e11d48; --g-rose-soft:#fde4e9; --g-green:#15803d; --g-green-soft:#dcf3e3;
   --g-r:18px; --g-shadow:0 1px 2px rgba(31,42,46,.06),0 8px 24px rgba(31,42,46,.06);
-  min-height:100vh; background:var(--g-bg); color:var(--g-ink);
+  min-height:100vh; min-height:100dvh; background:var(--g-bg); color:var(--g-ink);
   font-family:'Inter','Segoe UI',system-ui,-apple-system,sans-serif; font-size:15px;
   padding-bottom:calc(88px + env(safe-area-inset-bottom));
 }
 .gx *{box-sizing:border-box}
+/* El reset deja html/body/#root con overflow:hidden y alto fijo: con la UI nueva el que scrollea es el documento
+   (en iOS el alto fijo + position:fixed dejaba la pantalla "corrida"). */
+html:has(.gx),body:has(.gx),#root:has(.gx){height:auto;min-height:100%;overflow:visible}
+html:has(.gx){-webkit-text-size-adjust:100%}
 :where(.gx) button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 :where(.gx) input,:where(.gx) select{font:inherit;color:inherit}
-.gx-wrap{max-width:880px;margin:0 auto;padding:16px 16px 0}
+.gx-wrap{max-width:880px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px 0}
 .gx-top{display:flex;align-items:center;gap:10px;margin-bottom:14px}
 .gx-top h1{font-size:22px;margin:0;flex:1;letter-spacing:-.02em}
 .gx-pill{background:var(--g-card);border:1px solid var(--g-line);border-radius:999px;padding:6px 12px;font-size:13px;display:inline-flex;align-items:center;gap:8px}

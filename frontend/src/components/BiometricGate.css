@@ -1,13 +1,23 @@
+/* Candado Face ID — mismo lenguaje visual que la app (cálido/teal, claro y oscuro). Solo estilos. */
 .biolock {
+  --b-bg: #f6f3ee; --b-card: #ffffff; --b-ink: #1f2a2e; --b-mute: #6b7a80; --b-line: #e8e2d8;
+  --b-teal: #0f766e; --b-teal-2: #14b8a6; --b-soft: #d9f1ee; --b-on: #ffffff;
   position: fixed;
   inset: 0;
   z-index: 999;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: var(--space-6);
-  padding-top: calc(var(--space-6) + env(safe-area-inset-top));
-  background: var(--bg-base);
+  padding: 24px;
+  padding-top: calc(24px + env(safe-area-inset-top));
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
+  background: var(--b-bg);
+  color: var(--b-ink);
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+[data-theme="dark"] .biolock {
+  --b-bg: #0e1316; --b-card: #172024; --b-ink: #e8eff0; --b-mute: #94a6ab; --b-line: #26353b;
+  --b-teal: #2dd4bf; --b-soft: rgba(45,212,191,.14); --b-on: #04201d;
 }
 
 .biolock__card {
@@ -15,47 +25,56 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-  gap: var(--space-3);
-  max-width: 340px;
+  gap: 8px;
+  max-width: 360px;
   width: 100%;
+  padding: 32px 24px 24px;
+  background: var(--b-card);
+  border: 1px solid var(--b-line);
+  border-radius: 24px;
+  box-shadow: 0 1px 2px rgba(31,42,46,.06), 0 12px 32px rgba(31,42,46,.08);
 }
 
 .biolock__icon {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 68px;
-  height: 68px;
-  border-radius: var(--radius-full);
-  background: var(--accent-muted);
-  color: var(--accent);
-  margin-bottom: var(--space-2);
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: var(--b-soft);
+  color: var(--b-teal);
+  margin-bottom: 8px;
 }
 
 .biolock__title {
-  font-size: var(--text-xl);
-  font-weight: var(--font-bold);
-  color: var(--text-primary);
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--b-ink);
   letter-spacing: -0.02em;
 }
 
 .biolock__hint {
-  font-size: var(--text-sm);
-  color: var(--text-secondary);
+  margin: 0;
+  font-size: 14px;
+  color: var(--b-mute);
   line-height: 1.5;
 }
 
 .biolock__btn {
-  margin-top: var(--space-4);
+  margin-top: 18px;
   width: 100%;
-  padding: var(--space-3) var(--space-4);
-  background: var(--accent);
-  color: var(--text-on-accent);
-  border-radius: var(--radius);
-  font-size: var(--text-base);
-  font-weight: var(--font-semibold);
+  padding: 14px 16px;
+  background: var(--b-teal);
+  color: var(--b-on);
+  border: 0;
+  border-radius: 14px;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
   cursor: pointer;
-  transition: background var(--transition-fast);
+  transition: transform .12s, opacity .12s;
 }
-.biolock__btn:hover { background: var(--accent-hover); }
+.biolock__btn:active { transform: scale(.98); }
 .biolock__btn:disabled { opacity: 0.6; cursor: default; }
