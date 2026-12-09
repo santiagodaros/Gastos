@@ -54,7 +54,7 @@ export default function Hoy({ gx, onVerMovs }: { gx: GxData; onVerMovs: () => vo
         <NotificationBell onChanged={gx.reload} />
       </div>
 
-      <div className="gx-card gx-hero">
+      <div className="gx-card gx-hero" id="hoy-resumen">
         <h2>Te queda para el mes de {nombreMes(mes)}</h2>
         <div className="gx-big">{ars(disponible)}</div>
         <div className="gx-sub">
@@ -68,11 +68,11 @@ export default function Hoy({ gx, onVerMovs }: { gx: GxData; onVerMovs: () => vo
         </div>
       </div>
 
-      {isCurrent && <RepartoCobro />}
+      {isCurrent && <div id="hoy-cobro"><RepartoCobro /></div>}
 
       <div className="gx-cols">
       {sobres.length > 0 && (
-        <div className="gx-card">
+        <div className="gx-card" id="hoy-sobres">
           <h2>Sobres</h2>
           {sobres.map((s) => {
             const g = gastadoSobre(s.categoria); const p = s.monto ? (g / s.monto) * 100 : 0;
@@ -90,7 +90,7 @@ export default function Hoy({ gx, onVerMovs }: { gx: GxData; onVerMovs: () => vo
       )}
 
       {porTarjeta.length > 0 && (
-        <div className="gx-card">
+        <div className="gx-card" id="hoy-tarjetas">
           <h2>Tarjetas · se pagan en {nombreMes(mes)}</h2>
           {porTarjeta.map(({ t, total, cuotas: cu }) => {
             const v = vencimiento(t);
@@ -105,7 +105,7 @@ export default function Hoy({ gx, onVerMovs }: { gx: GxData; onVerMovs: () => vo
         </div>
       )}
 
-      <div className="gx-card gx-wide">
+      <div className="gx-card gx-wide" id="hoy-movs">
         <div className="gx-row"><h2 className="gx-grow" style={{ margin: 0 }}>Últimos movimientos</h2>
           <button className="gx-tag" onClick={onVerMovs}>Ver todos</button></div>
         {ultimos.length === 0 && <div className="gx-empty">Todavía no cargaste nada este mes.<br />Tocá + para empezar.</div>}
