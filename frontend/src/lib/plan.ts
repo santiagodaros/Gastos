@@ -24,7 +24,7 @@ export interface PlanInputs {
 export interface PlanMes {
   anio: number; mes: number; ingresos: number; ingresoReal: boolean;
   fijos: number; cuotas: number; variables: number; eventos: number; gastos: number;
-  aportes: number; libre: number; tasaAhorro: number; tasaPlan: number; acumulado: number;
+  aportes: number; libre: number; tasaAhorro: number; faltaMeta: number; acumulado: number;
 }
 
 const idx = (m: MesRef) => m.anio * 12 + m.mes;
@@ -59,9 +59,11 @@ export function proyectarPlan(p: PlanInputs): PlanMes[] {
     const libre = ing - gastos - aportes;
     acum += libre;
     out.push({ ...m, ingresos: ing, ingresoReal: !!row, fijos, cuotas, variables, eventos, gastos, aportes, libre,
-      tasaPlan: ing > 0 ? (aportes / ing) * 100 : 0,
-      // ahorro total = lo apartado + lo que sobra sin gastar
-      tasaAhorro: ing > 0 ? ((aportes + Math.max(libre, 0)) / ing) * 100 : 0, acumulado: acum });
+      // tasa de ahorro = solo lo apartado (reservas, fondo de emergencia, etc.); el sobrante no cuenta hasta asignarlo
+      tasaAhorro: ing > 0 ? (aportes / ing) * 100 : 0,
+      // cuánto falta apartar este mes para llegar a la meta
+      faltaMeta: Math.max(0, (cfg.metaAhorro / 100) * ing - aportes),
+      acumulado: acum });
   }
   return out;
 }

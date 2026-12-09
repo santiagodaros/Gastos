@@ -41,7 +41,9 @@ export default function Plan() {
 
   const sinIng = meses.length > 0 && meses.every((m) => m.ingresos === 0);
   const prom = meses.length ? meses.reduce((s, m) => s + m.tasaAhorro, 0) / meses.length : 0;
-  const bajo = meses.filter((m) => m.tasaAhorro < cfg.metaAhorro).length;
+  const bajo = meses.filter((m) => m.faltaMeta > 0).length;
+  const falta = meses.reduce((s, m) => s + m.faltaMeta, 0);
+  const noAlcanza = meses.filter((m) => m.faltaMeta > m.libre).length;
   const peor = meses.reduce((a, b) => (b.libre < a.libre ? b : a), meses[0]);
   const totalAportes = meses.reduce((s, m) => s + m.aportes, 0);
   const maxBar = Math.max(1, ...meses.map((m) => Math.max(m.ingresos, m.gastos + m.aportes)));
@@ -56,15 +58,16 @@ export default function Plan() {
 
       <div className="gx-cols gx-sum">
         <div className="gx-card gx-hero">
-          <h2>Ahorro promedio (apartado + sobrante)</h2>
+          <h2>Ahorro apartado promedio</h2>
           <div className="gx-big">{prom.toFixed(0)}%</div>
-          <div className="gx-sub">Solo apartado: {(meses.reduce((s, m) => s + m.tasaPlan, 0) / Math.max(1, meses.length)).toFixed(0)}% · Meta {cfg.metaAhorro}% · {bajo === 0 ? "llegás todos los meses" : `${bajo} de ${meses.length} meses por debajo`}</div>
+          <div className="gx-sub">Meta {cfg.metaAhorro}% · {bajo === 0 ? "llegás todos los meses" : `${bajo} de ${meses.length} meses por debajo`}</div>
           <div className="gx-bar" style={{ marginTop: 12 }}><i style={{ width: `${Math.min(100, (prom / Math.max(1, cfg.metaAhorro)) * 100)}%` }} /></div>
         </div>
         <div className="gx-card">
           <h2>En {horizonte} meses</h2>
           <div className="gx-row"><span className="gx-grow gx-mute">Ahorro planificado (reservas incluidas)</span><b className="gx-num">{arsK(totalAportes)}</b></div>
           <div className="gx-row" style={{ marginTop: 8 }}><span className="gx-grow gx-mute">Libre acumulado</span><b className="gx-num">{arsK(meses[meses.length - 1]?.acumulado ?? 0)}</b></div>
+          {falta > 0 && <div className="gx-row" style={{ marginTop: 8 }}><span className="gx-grow gx-mute">Falta apartar para la meta</span><b className="gx-num">{arsK(falta)}{noAlcanza > 0 ? ` · ${noAlcanza} meses no alcanza` : ""}</b></div>}
           {peor && <div className="gx-row" style={{ marginTop: 8 }}><span className="gx-grow gx-mute">Mes más ajustado</span><b className="gx-num">{mesLbl(peor)} · {ars(peor.libre)}</b></div>}
         </div>
       </div>
@@ -77,7 +80,7 @@ export default function Plan() {
             <div className="gx-plan-row" key={`${m.anio}-${m.mes}`}>
               <div className="gx-row">
                 <b className="gx-grow" style={{ textTransform: "capitalize" }}>{nombreMes(m.mes)} {m.anio}{m.ingresoReal ? "" : " ·est."}</b>
-                <span className={`gx-tag ${ok ? "green" : "amber"}`}>ahorro {m.tasaAhorro.toFixed(0)}% <span style={{ opacity: .7 }}>({m.tasaPlan.toFixed(0)}% apartado)</span></span>
+                <span className={`gx-tag ${ok ? "green" : "amber"}`}>ahorro {m.tasaAhorro.toFixed(0)}%</span>
                 <b className="gx-num" style={{ minWidth: 96, textAlign: "right", color: m.libre < 0 ? "var(--g-rose)" : undefined }}>{ars(m.libre)}</b>
               </div>
               <div className="gx-stack" title="gastos / ahorro / libre vs ingresos">
@@ -87,6 +90,7 @@ export default function Plan() {
               <div className="gx-mute gx-plan-det">
                 Ingresos {arsK(m.ingresos)} · Fijos {arsK(m.fijos)} · Cuotas {arsK(m.cuotas)} · Variables {arsK(m.variables)}
                 {m.eventos > 0 && <> · <b style={{ color: "var(--g-ink)" }}>Eventos {arsK(m.eventos)}</b></>} · Ahorro {arsK(m.aportes)}
+                {m.faltaMeta > 0 && <> · <b style={{ color: m.libre >= m.faltaMeta ? "var(--g-teal)" : "var(--g-rose)" }}>faltan {arsK(m.faltaMeta)} para la meta{m.libre >= m.faltaMeta ? " (te alcanza)" : " (no alcanza)"}</b></>}
               </div>
             </div>);
         })}
