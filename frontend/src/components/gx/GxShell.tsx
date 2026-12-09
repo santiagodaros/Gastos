@@ -17,8 +17,9 @@ import { useGx } from "./useGx";
 import "../../styles/gx.css";
 
 type GxView = "hoy" | "movs" | "plan" | "ahorro" | "cierre" | "subs" | Exclude<ViewId, "dashboard" | "metas">;
-type Sub = { id: string; label: string };
-type Item = { id: GxView; label: string; Ico: LucideIcon; subs?: Sub[] };
+type Sub = { id: string; label: string; view?: GxView; plan?: PlanSub; ahorro?: AhorroSub };
+type Item = { id: GxView; label: string; Ico: LucideIcon };
+type Section = { id: string; label: string; Ico: LucideIcon; views: GxView[]; subs: Sub[]; desk?: boolean };
 
 export type PlanSub = "proy" | "sim";
 export type AhorroSub = "metas" | "reservas";
@@ -30,11 +31,21 @@ const HOY_SUBS: Sub[] = [
   { id: "hoy-tarjetas", label: "Tarjetas" },
   { id: "hoy-movs", label: "Últimos movimientos" },
 ];
-const MAIN: Item[] = [
-  { id: "hoy", label: "Hoy", Ico: House, subs: HOY_SUBS },
-  { id: "movs", label: "Movimientos", Ico: Receipt },
-  { id: "plan", label: "Plan", Ico: ChartNoAxesCombined, subs: [{ id: "proy", label: "Proyección" }, { id: "sim", label: "¿Puedo comprar?" }] },
-  { id: "ahorro", label: "Ahorro", Ico: PiggyBank, subs: [{ id: "metas", label: "Metas" }, { id: "reservas", label: "Reservas (FCI)" }] },
+// Menú de escritorio: 5 secciones; todo lo demás cuelga como subsección del timeline.
+const SECTIONS: Section[] = [
+  { id: "hoy", label: "Hoy", Ico: House, views: ["hoy"], subs: HOY_SUBS },
+  { id: "movs", label: "Movimientos", Ico: Receipt, views: ["movs", "gastos", "fijos", "cuotas", "historial"], subs: [
+    { id: "movs", label: "Todos", view: "movs" }, { id: "gastos", label: "Gastos mensuales", view: "gastos" },
+    { id: "fijos", label: "Gastos fijos", view: "fijos" }, { id: "cuotas", label: "Cuotas", view: "cuotas" },
+    { id: "historial", label: "Historial", view: "historial" }] },
+  { id: "plan", label: "Plan", Ico: ChartNoAxesCombined, views: ["plan", "cierre", "subs", "sueldos"], subs: [
+    { id: "proy", label: "Proyección", view: "plan", plan: "proy" }, { id: "sim", label: "¿Puedo comprar?", view: "plan", plan: "sim" },
+    { id: "cierre", label: "Cierre del mes", view: "cierre" }, { id: "subs", label: "Suscripciones USD", view: "subs" },
+    { id: "sueldos", label: "Sueldos", view: "sueldos" }] },
+  { id: "ahorro", label: "Ahorro", Ico: PiggyBank, views: ["ahorro"], subs: [
+    { id: "metas", label: "Metas", view: "ahorro", ahorro: "metas" }, { id: "reservas", label: "Reservas (FCI)", view: "ahorro", ahorro: "reservas" }] },
+  { id: "ajustes", label: "Ajustes", Ico: Settings, views: ["configuracion", "documentos"], desk: true, subs: [
+    { id: "configuracion", label: "Configuración", view: "configuracion" }, { id: "documentos", label: "Documentos", view: "documentos" }] },
 ];
 const MORE: Item[] = [
   { id: "cierre", label: "Cierre del mes", Ico: ClipboardCheck },
@@ -87,12 +98,14 @@ function Inner({ renderLegacy }: Props) {
     return () => io.disconnect();
   }, [view, mobileMore, gx.loading]);
 
-  const subActiva = (id: GxView, sid: string) =>
-    id === "hoy" ? hoyAct === sid : id === "plan" ? planSub === sid : ahorroSub === sid;
-  const goSub = (id: GxView, sid: string) => {
-    if (id === "hoy") { setHoyAct(sid); document.getElementById(sid)?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
-    if (view !== id) pick(id);
-    if (id === "plan") setPlanSub(sid as PlanSub); else setAhorroSub(sid as AhorroSub);
+  const subActiva = (sec: Section, x: Sub) =>
+    sec.id === "hoy" ? hoyAct === x.id
+      : view === x.view && (!x.plan || planSub === x.plan) && (!x.ahorro || ahorroSub === x.ahorro);
+  const goSub = (sec: Section, x: Sub) => {
+    if (sec.id === "hoy") { setHoyAct(x.id); document.getElementById(x.id)?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+    if (x.plan) setPlanSub(x.plan);
+    if (x.ahorro) setAhorroSub(x.ahorro);
+    pick(x.view!);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
@@ -122,7 +135,6 @@ function Inner({ renderLegacy }: Props) {
       <div className="gx-legacy">{renderLegacy(view as ViewId)}</div>
     </>);
 
-  const activo = (id: GxView) => !mobileMore && view === id;
 
   return (
     <NavContext.Provider value={go}>
@@ -131,9 +143,12 @@ function Inner({ renderLegacy }: Props) {
         {!MORE_IDS.has(view) && !mobileMore && view !== "ahorro" && <button className="gx-fab" aria-label="Cargar gasto" onClick={() => setSheet(true)}>+</button>}
         <nav className="gx-tabs" aria-label="Navegación">
           <div className="gx-brand gx-only-desk">Gastos</div>
-          {MAIN.map((t) => <NavItem key={t.id} t={t} on={activo(t.id)} onClick={() => pick(t.id)} subs={t.id === "hoy" ? t.subs!.filter((x) => hoyIds.includes(x.id)) : t.subs} subOn={(sid) => subActiva(t.id, sid)} onSub={(sid) => goSub(t.id, sid)} />)}
-          <div className="gx-navlbl gx-only-desk">Gestión</div>
-          {MORE.map((t) => <NavItem key={t.id} t={t} on={activo(t.id)} onClick={() => pick(t.id)} desk />)}
+          {SECTIONS.map((sec) => {
+            const on = !mobileMore && sec.views.includes(view);
+            const subs = sec.id === "hoy" ? sec.subs.filter((x) => hoyIds.includes(x.id)) : sec.subs;
+            return <NavItem key={sec.id} t={sec} on={on} desk={sec.desk} subs={subs} subOn={(x) => subActiva(sec, x)} onSub={(x) => goSub(sec, x)}
+              onClick={() => (sec.id === "hoy" ? pick("hoy") : goSub(sec, sec.subs.find((x) => x.view === view) ?? sec.subs[0]))} />;
+          })}
           <button className={`gx-tab gx-only-mob ${mobileMore || MORE_IDS.has(view) ? "on" : ""}`} onClick={() => setMobileMore(true)}><Ellipsis size={22} strokeWidth={1.75} /><span>Más</span></button>
           <div className="gx-navfoot gx-only-desk">
             <ThemeSwitch mode={mode} onChange={setMode} />
@@ -146,7 +161,7 @@ function Inner({ renderLegacy }: Props) {
   );
 }
 
-function NavItem({ t, on, onClick, subs, subOn, onSub, desk }: { t: Item; on: boolean; onClick: () => void; subs?: Sub[]; subOn?: (id: string) => boolean; onSub?: (id: string) => void; desk?: boolean }) {
+function NavItem({ t, on, onClick, subs, subOn, onSub, desk }: { t: { label: string; Ico: LucideIcon }; on: boolean; onClick: () => void; subs?: Sub[]; subOn?: (x: Sub) => boolean; onSub?: (x: Sub) => void; desk?: boolean }) {
   const open = on && !!subs?.length;
   return (
     <div className={`gx-node ${on ? "on" : ""} ${desk ? "gx-only-desk" : ""}`}>
@@ -156,7 +171,7 @@ function NavItem({ t, on, onClick, subs, subOn, onSub, desk }: { t: Item; on: bo
       {open && (
         <ul className="gx-rail gx-only-desk">
           {subs!.map((x) => (
-            <li key={x.id}><button className={subOn?.(x.id) ? "on" : ""} onClick={() => onSub?.(x.id)}>{x.label}</button></li>))}
+            <li key={x.id}><button className={subOn?.(x) ? "on" : ""} onClick={() => onSub?.(x)}>{x.label}</button></li>))}
         </ul>)}
     </div>
   );
