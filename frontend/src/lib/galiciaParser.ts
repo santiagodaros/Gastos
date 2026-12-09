@@ -123,6 +123,10 @@ export function parseGaliciaStatement(lines: string[]): ParsedStatement {
       .replace(/\bUSD\b\s*$/i, "")
       .replace(/\s+/g, " ")
       .trim();
+    // código de referencia pegado al comercio (letras+números mezclados, ej. "in1UYbtQBUSD")
+    const toks = desc.split(" ");
+    while (toks.length > 1 && /^(?=.*\d)(?=.*[A-Za-z])[A-Za-z0-9]{7,}$/.test(toks[toks.length - 1])) toks.pop();
+    desc = toks.join(" ").replace(/\bUSD\b\s*$/i, "").trim() || desc;
 
     const tx: StmtTx = {
       fecha,

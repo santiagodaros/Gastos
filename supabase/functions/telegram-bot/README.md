@@ -113,3 +113,11 @@ Listo. Probá mandando `nafta 8000` → deberías ver la confirmación y el gast
 ```bash
 curl "https://api.telegram.org/botTU_BOT_TOKEN/getWebhookInfo"
 ```
+
+## Resumen de tarjeta por PDF
+
+Mandá el PDF del resumen (Galicia Visa/Mastercard) al bot, sin epígrafe o con «resumen». Lo lee, lo cruza con lo cargado en el mes de cobro que le toca (por el vencimiento) y responde qué falta, qué sobra y si cuadra con el total impreso. El botón «Cargar faltantes» los inserta de una (más un gasto «Impuestos y cargos»). Las cuotas se cargan desde la app. Usa `unpdf` (esm.sh); el parser es copia de la app: tras tocar `frontend/src/lib/galiciaParser.ts` corré `npm run sync:shared` en `frontend/`.
+
+## Migración pendiente
+
+`supabase/fijos_tarjeta.sql` agrega `tarjeta_id` a `gastos_fijos` (con qué tarjeta se paga cada fijo). Correla en el SQL Editor; sin ella la app anda igual pero no guarda ese dato.

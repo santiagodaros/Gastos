@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { planApi } from "../../api_client";
 import { cicloDe, nombreMes, proximoCobro } from "../../lib/ciclo";
 import { CONFIG_VACIA, proyectarPlan, type PlanConfig } from "../../lib/plan";
+import { getActiveFijosForMonth, pesificar } from "../../lib/finance";
 import { ars } from "./format";
 
 type Datos = Awaited<ReturnType<typeof planApi.datos>>;
@@ -16,6 +17,9 @@ export default function RepartoCobro() {
   const fin = useMemo(() => cicloDe(cobro), [cobro]); // mes que financia ese cobro
   const p = useMemo(() => datos ? proyectarPlan({ inicio: fin, meses: 1, dolar: datos.dolar, ingresos: datos.ingresos, fijos: datos.fijos,
     cuotas: datos.cuotas, gastosReales: datos.gastosReales, variableBase: datos.variableBase, cfg })[0] : null, [datos, cfg, fin]);
+  const fijosTarjeta = useMemo(() => datos
+    ? getActiveFijosForMonth(datos.fijos, fin.anio, fin.mes).filter((x) => x.tarjeta_id).reduce((s, x) => s + pesificar(x.monto, x.moneda, datos.dolar), 0)
+    : 0, [datos, fin]);
   if (!p || p.ingresos <= 0) return null;
 
   const partes = [
@@ -39,6 +43,7 @@ export default function RepartoCobro() {
           <span className="gx-dotkey" style={{ background: x.c, margin: 0 }} /><span className="gx-grow">{x.n}</span>
           <span className="gx-num">{ars(x.v)}</span><span className="gx-mute" style={{ minWidth: 40, textAlign: "right" }}>{((x.v / p.ingresos) * 100).toFixed(0)}%</span>
         </div>))}
+      {fijosTarjeta > 0 && <div className="gx-mute" style={{ padding: "2px 0 6px 18px" }}>De los fijos, {ars(fijosTarjeta)} van a tarjeta (los pagás con el resumen) y {ars(Math.max(0, p.fijos - fijosTarjeta))} salen de cuenta.</div>}
       <div className="gx-row" style={{ padding: "8px 0", borderTop: "1px solid var(--g-line)" }}>
         <b className="gx-grow">{libre >= 0 ? "Te queda libre" : "Te falta"}</b>
         <b className="gx-num" style={{ color: libre < 0 ? "var(--g-rose)" : undefined }}>{ars(Math.abs(libre))}</b>
