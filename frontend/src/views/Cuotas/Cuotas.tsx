@@ -516,6 +516,7 @@ export default function Cuotas() {
               return (
                 <div style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)" }}>
                   Si es la 1ª cuota, dejá 1. Con estos datos, este mes estás en <strong style={{ color: "var(--text-primary)" }}>{hoyTxt}</strong> y el último cobro es en <strong style={{ color: "var(--text-primary)" }}>{ultTxt}</strong>.
+                  <br />«Mes inicio» es el mes de cobro en que se paga la 1ª cuota: con tarjeta de crédito, el del <em>vencimiento del resumen</em> (no el de la compra). Para no calcularlo a mano, cargala desde el botón <b>+</b> con la tarjeta y las cuotas.
                 </div>
               );
             })()}

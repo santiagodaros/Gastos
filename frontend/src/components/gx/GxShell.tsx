@@ -58,6 +58,10 @@ const MORE: Item[] = [
   { id: "documentos", label: "Documentos", Ico: FileText },
   { id: "configuracion", label: "Configuración", Ico: Settings },
 ];
+const TITULOS: Record<string, string> = {
+  gastos: "Gastos mensuales", fijos: "Gastos fijos", cuotas: "Cuotas", sueldos: "Sueldos", historial: "Historial",
+  documentos: "Documentos", configuracion: "Configuración",
+};
 const MORE_IDS = new Set<GxView>(MORE.map((m) => m.id));
 
 interface Props { renderLegacy: (view: ViewId) => React.ReactNode }
@@ -132,6 +136,7 @@ function Inner({ renderLegacy }: Props) {
   else body = (
     <>
       <button className="gx-chip gx-only-mob" onClick={() => setMobileMore(true)} style={{ marginBottom: 10 }}>‹ Más</button>
+      <div className="gx-top"><h1>{TITULOS[view as string] ?? ""}</h1></div>
       <div className="gx-legacy">{renderLegacy(view as ViewId)}</div>
     </>);
 
