@@ -23,7 +23,7 @@ const COLORS = [
   "#be4bdb", "#7048e8", "#20c997", "#868e96",
 ];
 
-const EMPTY_TARJETA: TarjetaCreate = { nombre: "", tipo: "Crédito", ultimos_4: "", activa: 1 };
+const EMPTY_TARJETA: TarjetaCreate = { nombre: "", tipo: "Crédito", ultimos_4: "", activa: 1, dia_cierre: null, dia_vencimiento: null };
 const EMPTY_CAT: CategoriaCreate   = { nombre: "", color: "#6366f1" };
 
 type Tab = "tarjetas" | "categorias" | "presupuesto" | "seguridad";
@@ -327,6 +327,7 @@ export default function Configuracion() {
                     <th>Nombre</th>
                     <th>Tipo</th>
                     <th>Últimos 4</th>
+                    <th>Cierre / vence</th>
                     <th>Estado</th>
                     <th></th>
                   </tr>
@@ -343,6 +344,9 @@ export default function Configuracion() {
                           ···· {t.ultimos_4}
                         </span>
                       </td>
+                      <td style={{ color: "var(--text-secondary)" }}>
+                        {t.dia_cierre && t.dia_vencimiento ? `día ${t.dia_cierre} / día ${t.dia_vencimiento}` : "—"}
+                      </td>
                       <td>
                         <span className={`badge ${t.activa ? "badge--positive" : "badge--neutral"}`}>
                           {t.activa ? "Activa" : "Inactiva"}
@@ -350,7 +354,7 @@ export default function Configuracion() {
                       </td>
                       <td>
                         <div className="row-actions">
-                          <button className="row-action-btn" onClick={() => { setTForm({ nombre: t.nombre, tipo: t.tipo, ultimos_4: t.ultimos_4, activa: t.activa }); setTEditItem(t); setTModal("edit"); }} title="Editar">
+                          <button className="row-action-btn" onClick={() => { setTForm({ nombre: t.nombre, tipo: t.tipo, ultimos_4: t.ultimos_4, activa: t.activa, dia_cierre: t.dia_cierre ?? null, dia_vencimiento: t.dia_vencimiento ?? null }); setTEditItem(t); setTModal("edit"); }} title="Editar">
                             <EditIcon />
                           </button>
                           <button className="row-action-btn danger" onClick={() => setTToDelete(t)} title="Eliminar">
@@ -391,6 +395,18 @@ export default function Configuracion() {
                       pattern="[0-9]{4}"
                       required
                     />
+                  </div>
+                </div>
+                <div className="form__row">
+                  <div className="form__field">
+                    <label className="form__label">Día de cierre</label>
+                    <input className="form__input" type="number" min={1} max={31} inputMode="numeric" placeholder="Ej: 30"
+                      value={tForm.dia_cierre ?? ""} onChange={(e) => setTForm({ ...tForm, dia_cierre: e.target.value ? Math.min(31, Math.max(1, parseInt(e.target.value))) : null })} />
+                  </div>
+                  <div className="form__field">
+                    <label className="form__label">Día de vencimiento</label>
+                    <input className="form__input" type="number" min={1} max={31} inputMode="numeric" placeholder="Ej: 8"
+                      value={tForm.dia_vencimiento ?? ""} onChange={(e) => setTForm({ ...tForm, dia_vencimiento: e.target.value ? Math.min(31, Math.max(1, parseInt(e.target.value))) : null })} />
                   </div>
                 </div>
                 <div className="form__field">
