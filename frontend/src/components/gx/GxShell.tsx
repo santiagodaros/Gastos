@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { House, Receipt, ChartNoAxesCombined, PiggyBank, ClipboardCheck, Globe, Wallet, CalendarClock, CreditCard, Banknote, History, FileText, Settings, Ellipsis, LogOut, ChevronRight, type LucideIcon } from "lucide-react";
 import { NavContext } from "../../lib/nav";
 import { PeriodProvider, usePeriod } from "../../lib/period";
 import { useAuth } from "../../lib/auth";
@@ -16,37 +17,48 @@ import { useGx } from "./useGx";
 import "../../styles/gx.css";
 
 type GxView = "hoy" | "movs" | "plan" | "ahorro" | "cierre" | "subs" | Exclude<ViewId, "dashboard" | "metas">;
-type Item = { id: GxView; label: string; d: string };
+type Sub = { id: string; label: string };
+type Item = { id: GxView; label: string; Ico: LucideIcon; subs?: Sub[] };
 
+export type PlanSub = "proy" | "sim";
+export type AhorroSub = "metas" | "reservas";
+
+const HOY_SUBS: Sub[] = [
+  { id: "hoy-resumen", label: "Resumen" },
+  { id: "hoy-cobro", label: "Cuando cobres" },
+  { id: "hoy-sobres", label: "Sobres" },
+  { id: "hoy-tarjetas", label: "Tarjetas" },
+  { id: "hoy-movs", label: "Últimos movimientos" },
+];
 const MAIN: Item[] = [
-  { id: "hoy", label: "Hoy", d: "M3 11l9-8 9 8v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" },
-  { id: "movs", label: "Movimientos", d: "M4 6h16M4 12h16M4 18h10" },
-  { id: "plan", label: "Plan", d: "M4 19V9m6 10V5m6 14v-7m4 7H2" },
-  { id: "ahorro", label: "Ahorro", d: "M12 3v18M7 8c0-2 2-3 5-3s5 1 5 3-2 3-5 3-5 1-5 3 2 3 5 3 5-1 5-3" },
+  { id: "hoy", label: "Hoy", Ico: House, subs: HOY_SUBS },
+  { id: "movs", label: "Movimientos", Ico: Receipt },
+  { id: "plan", label: "Plan", Ico: ChartNoAxesCombined, subs: [{ id: "proy", label: "Proyección" }, { id: "sim", label: "¿Puedo comprar?" }] },
+  { id: "ahorro", label: "Ahorro", Ico: PiggyBank, subs: [{ id: "metas", label: "Metas" }, { id: "reservas", label: "Reservas (FCI)" }] },
 ];
 const MORE: Item[] = [
-  { id: "cierre", label: "Cierre del mes", d: "M9 11l3 3L22 4M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" },
-  { id: "subs", label: "Suscripciones USD", d: "M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" },
-  { id: "gastos", label: "Gastos mensuales", d: "M12 1v22M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" },
-  { id: "fijos", label: "Gastos fijos", d: "M3 11l9-8 9 8M5 10v10h14V10" },
-  { id: "cuotas", label: "Cuotas", d: "M2 6h20v12H2zM2 10h20" },
-  { id: "sueldos", label: "Sueldos", d: "M3 17l6-6 4 4 8-8M15 7h6v6" },
-  { id: "historial", label: "Historial", d: "M3 12h4l3-8 4 16 3-8h4" },
-  { id: "documentos", label: "Documentos", d: "M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h6" },
-  { id: "configuracion", label: "Configuración", d: "M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" },
+  { id: "cierre", label: "Cierre del mes", Ico: ClipboardCheck },
+  { id: "subs", label: "Suscripciones USD", Ico: Globe },
+  { id: "gastos", label: "Gastos mensuales", Ico: Wallet },
+  { id: "fijos", label: "Gastos fijos", Ico: CalendarClock },
+  { id: "cuotas", label: "Cuotas", Ico: CreditCard },
+  { id: "sueldos", label: "Sueldos", Ico: Banknote },
+  { id: "historial", label: "Historial", Ico: History },
+  { id: "documentos", label: "Documentos", Ico: FileText },
+  { id: "configuracion", label: "Configuración", Ico: Settings },
 ];
 const MORE_IDS = new Set<GxView>(MORE.map((m) => m.id));
 
 interface Props { renderLegacy: (view: ViewId) => React.ReactNode }
 
-const Icon = ({ d }: { d: string }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d={d} /></svg>
-);
-
 function Inner({ renderLegacy }: Props) {
   const [view, setView] = useState<GxView>("hoy");
   const [mobileMore, setMobileMore] = useState(false); // en celular, «Más» abre la lista
   const [sheet, setSheet] = useState(false);
+  const [planSub, setPlanSub] = useState<PlanSub>("proy");
+  const [ahorroSub, setAhorroSub] = useState<AhorroSub>("metas");
+  const [hoyAct, setHoyAct] = useState("hoy-resumen");
+  const [hoyIds, setHoyIds] = useState<string[]>([]);
   const { anio, mes } = usePeriod();
   const gx = useGx(anio, mes);
   const { signOut } = useAuth();
@@ -59,26 +71,51 @@ function Inner({ renderLegacy }: Props) {
   };
   const pick = (v: GxView) => { setMobileMore(false); setView(v); };
 
+  // Hoy: el rail muestra solo los bloques que existen y marca el que está a la vista.
+  useEffect(() => {
+    if (view !== "hoy" || mobileMore) return;
+    const els = HOY_SUBS.map((x) => document.getElementById(x.id)).filter(Boolean) as HTMLElement[];
+    const ids = els.map((e) => e.id);
+    setHoyIds((prev) => (prev.join() === ids.join() ? prev : ids));
+    if (!els.length) return;
+    const vis = new Map<string, number>();
+    const io = new IntersectionObserver((es) => {
+      es.forEach((e) => { if (e.isIntersecting) vis.set(e.target.id, e.boundingClientRect.top); else vis.delete(e.target.id); });
+      if (vis.size) setHoyAct([...vis.entries()].sort((a, b) => a[1] - b[1])[0][0]);
+    }, { rootMargin: "-10% 0px -60% 0px" });
+    els.forEach((e) => io.observe(e));
+    return () => io.disconnect();
+  }, [view, mobileMore, gx.loading]);
+
+  const subActiva = (id: GxView, sid: string) =>
+    id === "hoy" ? hoyAct === sid : id === "plan" ? planSub === sid : ahorroSub === sid;
+  const goSub = (id: GxView, sid: string) => {
+    if (id === "hoy") { setHoyAct(sid); document.getElementById(sid)?.scrollIntoView({ behavior: "smooth", block: "start" }); return; }
+    if (view !== id) pick(id);
+    if (id === "plan") setPlanSub(sid as PlanSub); else setAhorroSub(sid as AhorroSub);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
   const backChip = <button className="gx-chip gx-only-mob" onClick={() => setMobileMore(true)} style={{ marginBottom: 10 }}>‹ Más</button>;
   let body: React.ReactNode;
   if (mobileMore) body = (
     <>
       <div className="gx-top"><h1>Más</h1></div>
       <div className="gx-card">
-        {MORE.map((l) => <button key={l.id} className="gx-more-item" onClick={() => pick(l.id)}><span className="gx-mi"><Icon d={l.d} /></span><span className="gx-grow">{l.label}</span><span className="gx-mute">›</span></button>)}
+        {MORE.map((l) => <button key={l.id} className="gx-more-item" onClick={() => pick(l.id)}><span className="gx-mi"><l.Ico size={20} strokeWidth={1.75} /></span><span className="gx-grow">{l.label}</span><ChevronRight size={16} className="gx-mute" /></button>)}
       </div>
       <div className="gx-card">
         <div className="gx-lbl" style={{ marginTop: 0 }}>Tema</div>
         <ThemeSwitch mode={mode} onChange={setMode} />
-        <button className="gx-more-item" onClick={signOut} style={{ marginTop: 10 }}><span className="gx-mi"><Icon d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" /></span><span className="gx-grow">Cerrar sesión</span></button>
+        <button className="gx-more-item" onClick={signOut} style={{ marginTop: 10 }}><span className="gx-mi"><LogOut size={20} strokeWidth={1.75} /></span><span className="gx-grow">Cerrar sesión</span></button>
       </div>
     </>);
   else if (view === "hoy") body = <Hoy gx={gx} onVerMovs={() => pick("movs")} />;
   else if (view === "movs") body = <Movimientos gx={gx} />;
-  else if (view === "plan") body = <Plan />;
+  else if (view === "plan") body = <Plan sub={planSub} onSub={setPlanSub} />;
   else if (view === "cierre") body = <>{backChip}<Cierre gx={gx} /></>;
   else if (view === "subs") body = <>{backChip}<Suscripciones /></>;
-  else if (view === "ahorro") body = <Ahorro renderMetas={() => renderLegacy("metas")} />;
+  else if (view === "ahorro") body = <Ahorro sub={ahorroSub} onSub={setAhorroSub} renderMetas={() => renderLegacy("metas")} />;
   else body = (
     <>
       <button className="gx-chip gx-only-mob" onClick={() => setMobileMore(true)} style={{ marginBottom: 10 }}>‹ Más</button>
@@ -94,20 +131,34 @@ function Inner({ renderLegacy }: Props) {
         {!MORE_IDS.has(view) && !mobileMore && view !== "ahorro" && <button className="gx-fab" aria-label="Cargar gasto" onClick={() => setSheet(true)}>+</button>}
         <nav className="gx-tabs" aria-label="Navegación">
           <div className="gx-brand gx-only-desk">Gastos</div>
-          {MAIN.map((t) => (
-            <button key={t.id} className={`gx-tab ${activo(t.id) ? "on" : ""}`} onClick={() => pick(t.id)}><Icon d={t.d} />{t.label}</button>))}
+          {MAIN.map((t) => <NavItem key={t.id} t={t} on={activo(t.id)} onClick={() => pick(t.id)} subs={t.id === "hoy" ? t.subs!.filter((x) => hoyIds.includes(x.id)) : t.subs} subOn={(sid) => subActiva(t.id, sid)} onSub={(sid) => goSub(t.id, sid)} />)}
           <div className="gx-navlbl gx-only-desk">Gestión</div>
-          {MORE.map((t) => (
-            <button key={t.id} className={`gx-tab gx-only-desk ${activo(t.id) ? "on" : ""}`} onClick={() => pick(t.id)}><Icon d={t.d} />{t.label}</button>))}
-          <button className={`gx-tab gx-only-mob ${mobileMore || (MORE_IDS.has(view) && !mobileMore) ? "on" : ""}`} onClick={() => setMobileMore(true)}><Icon d="M5 12h.01M12 12h.01M19 12h.01" />Más</button>
+          {MORE.map((t) => <NavItem key={t.id} t={t} on={activo(t.id)} onClick={() => pick(t.id)} desk />)}
+          <button className={`gx-tab gx-only-mob ${mobileMore || MORE_IDS.has(view) ? "on" : ""}`} onClick={() => setMobileMore(true)}><Ellipsis size={22} strokeWidth={1.75} /><span>Más</span></button>
           <div className="gx-navfoot gx-only-desk">
             <ThemeSwitch mode={mode} onChange={setMode} />
-            <button className="gx-tab" onClick={signOut}><Icon d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9" />Cerrar sesión</button>
+            <button className="gx-tab gx-tab--quiet" onClick={signOut}><LogOut size={18} strokeWidth={1.75} /><span>Cerrar sesión</span></button>
           </div>
         </nav>
         {sheet && <QuickSheet gx={gx} onClose={() => setSheet(false)} onSaved={() => { setSheet(false); gx.reload(); }} />}
       </div>
     </NavContext.Provider>
+  );
+}
+
+function NavItem({ t, on, onClick, subs, subOn, onSub, desk }: { t: Item; on: boolean; onClick: () => void; subs?: Sub[]; subOn?: (id: string) => boolean; onSub?: (id: string) => void; desk?: boolean }) {
+  const open = on && !!subs?.length;
+  return (
+    <div className={`gx-node ${on ? "on" : ""} ${desk ? "gx-only-desk" : ""}`}>
+      <button className={`gx-tab ${on ? "on" : ""}`} onClick={onClick} aria-current={on ? "page" : undefined}>
+        <t.Ico size={22} strokeWidth={1.75} /><span>{t.label}</span>
+      </button>
+      {open && (
+        <ul className="gx-rail gx-only-desk">
+          {subs!.map((x) => (
+            <li key={x.id}><button className={subOn?.(x.id) ? "on" : ""} onClick={() => onSub?.(x.id)}>{x.label}</button></li>))}
+        </ul>)}
+    </div>
   );
 }
 

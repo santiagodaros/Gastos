@@ -1,13 +1,12 @@
-import { useState } from "react";
 import Reservas from "./Reservas";
+import type { AhorroSub } from "../../components/gx/GxShell";
 
-export default function Ahorro({ renderMetas }: { renderMetas: () => React.ReactNode }) {
-  const [sub, setSub] = useState<"metas" | "reservas">("metas");
+export default function Ahorro({ sub, onSub, renderMetas }: { sub: AhorroSub; onSub: (s: AhorroSub) => void; renderMetas: () => React.ReactNode }) {
   return (
     <>
-      <div className="gx-chips">
-        <button className={`gx-chip ${sub === "metas" ? "on" : ""}`} onClick={() => setSub("metas")}>Metas</button>
-        <button className={`gx-chip ${sub === "reservas" ? "on" : ""}`} onClick={() => setSub("reservas")}>Reservas (FCI)</button>
+      <div className="gx-chips gx-only-mob">
+        <button className={`gx-chip ${sub === "metas" ? "on" : ""}`} onClick={() => onSub("metas")}>Metas</button>
+        <button className={`gx-chip ${sub === "reservas" ? "on" : ""}`} onClick={() => onSub("reservas")}>Reservas (FCI)</button>
       </div>
       {sub === "metas" ? <div className="gx-legacy">{renderMetas()}</div> : <Reservas />}
     </>

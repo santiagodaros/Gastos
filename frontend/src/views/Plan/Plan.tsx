@@ -1,3 +1,4 @@
+import type { PlanSub } from "../../components/gx/GxShell";
 import { useEffect, useMemo, useState } from "react";
 import { planApi, metasApi, type MetaAhorro } from "../../api_client";
 import { cicloDe, nombreMes } from "../../lib/ciclo";
@@ -10,14 +11,13 @@ type Datos = Awaited<ReturnType<typeof planApi.datos>>;
 const mesLbl = (m: { anio: number; mes: number }) => `${nombreMes(m.mes).slice(0, 3)} ${String(m.anio).slice(2)}`;
 const newId = () => Math.random().toString(36).slice(2, 9);
 
-export default function Plan() {
+export default function Plan({ sub, onSub }: { sub: PlanSub; onSub: (s: PlanSub) => void }) {
   const toast = useToast();
   const [horizonte, setHorizonte] = useState<6 | 12>(12);
   const [datos, setDatos] = useState<Datos | null>(null);
   const [cfg, setCfg] = useState<PlanConfig>(CONFIG_VACIA);
   const [fondo, setFondo] = useState<MetaAhorro | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [sub, setSub] = useState<"proy" | "sim">("proy");
   const [edit, setEdit] = useState(false);
   const [dirty, setDirty] = useState(false);
 
@@ -60,9 +60,9 @@ export default function Plan() {
         <span className="gx-pill" style={{ display: sub === "sim" ? "none" : undefined }}><button className={horizonte === 6 ? "on" : ""} onClick={() => setHorizonte(6)} style={horizonte === 6 ? { background: "var(--g-teal)", color: "#fff", width: "auto", padding: "0 10px", borderRadius: 99 } : { width: "auto", padding: "0 10px", borderRadius: 99 }}>6 meses</button>
           <button onClick={() => setHorizonte(12)} style={horizonte === 12 ? { background: "var(--g-teal)", color: "#fff", width: "auto", padding: "0 10px", borderRadius: 99 } : { width: "auto", padding: "0 10px", borderRadius: 99 }}>12 meses</button></span></div>
 
-      <div className="gx-chips">
-        <button className={`gx-chip ${sub === "proy" ? "on" : ""}`} onClick={() => setSub("proy")}>Proyección</button>
-        <button className={`gx-chip ${sub === "sim" ? "on" : ""}`} onClick={() => setSub("sim")}>¿Puedo comprar?</button>
+      <div className="gx-chips gx-only-mob">
+        <button className={`gx-chip ${sub === "proy" ? "on" : ""}`} onClick={() => onSub("proy")}>Proyección</button>
+        <button className={`gx-chip ${sub === "sim" ? "on" : ""}`} onClick={() => onSub("sim")}>¿Puedo comprar?</button>
       </div>
       {sub === "sim" ? <Simulador datos={datos} cfg={cfg} /> : (<>
       {sinIng && <div className="gx-note amber">No hay ingresos cargados para proyectar. Cargá tu sueldo en Más → Sueldos.</div>}

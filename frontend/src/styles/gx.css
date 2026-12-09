@@ -140,3 +140,25 @@
 .gx-tbl thead th{border-top:0;color:var(--g-mute);font-weight:600;font-size:12px}
 .gx-tbl tbody th{text-align:left;font-weight:600;position:sticky;left:0;background:var(--g-card);padding-right:16px}
 .gx-tbl-total td,.gx-tbl-total th{font-weight:700}
+
+/* Nav: nodos con rail (timeline) */
+.gx-node{display:contents}
+.gx-tab span{line-height:1.2}
+.gx-tab svg{flex:none}
+.gx-tab--quiet{font-weight:500}
+[id^="hoy-"]{scroll-margin-top:16px}
+@media (min-width:900px){
+  .gx-tabs .gx-node.gx-only-desk,.gx-tabs .gx-node{display:block}
+  .gx-tab{transition:background .15s,color .15s}
+  .gx-tab:hover{background:color-mix(in srgb,var(--g-teal-soft) 55%,transparent);color:var(--g-ink)}
+  .gx-tab.on{background:var(--g-teal-soft);color:var(--g-accent);font-weight:600}
+  .gx-tabs .gx-rail.gx-only-desk{display:block}
+  .gx-rail{list-style:none;margin:2px 0 8px 25px;padding:2px 0;border-left:1.5px solid var(--g-line)}
+  .gx-rail li{margin:0;padding:0}
+  .gx-rail button{position:relative;display:block;width:100%;text-align:left;padding:6px 8px 6px 20px;font-size:13px;color:var(--g-mute);border-radius:8px;font-weight:500}
+  .gx-rail button::before{content:"";position:absolute;left:-4.25px;top:50%;width:7px;height:7px;margin-top:-3.5px;border-radius:50%;background:var(--g-card);border:1.5px solid var(--g-line);transition:all .15s}
+  .gx-rail button:hover{color:var(--g-ink)}
+  .gx-rail button.on{color:var(--g-ink);font-weight:600}
+  .gx-rail button.on::before{background:var(--g-teal);border-color:var(--g-teal);box-shadow:0 0 0 3px color-mix(in srgb,var(--g-teal) 22%,transparent)}
+  .gx-navlbl{padding:16px 14px 4px}
+}
