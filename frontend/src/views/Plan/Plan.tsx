@@ -4,6 +4,7 @@ import { cicloDe, nombreMes } from "../../lib/ciclo";
 import { CONFIG_VACIA, proyectarPlan, sugerirFondo, type PlanConfig, type PlanItem } from "../../lib/plan";
 import { ars, arsK } from "../../components/gx/format";
 import { useToast } from "../../components/Toast";
+import Simulador from "./Simulador";
 
 type Datos = Awaited<ReturnType<typeof planApi.datos>>;
 const mesLbl = (m: { anio: number; mes: number }) => `${nombreMes(m.mes).slice(0, 3)} ${String(m.anio).slice(2)}`;
@@ -16,6 +17,7 @@ export default function Plan() {
   const [cfg, setCfg] = useState<PlanConfig>(CONFIG_VACIA);
   const [fondo, setFondo] = useState<MetaAhorro | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [sub, setSub] = useState<"proy" | "sim">("proy");
   const [edit, setEdit] = useState(false);
   const [dirty, setDirty] = useState(false);
 
@@ -55,9 +57,14 @@ export default function Plan() {
   return (
     <>
       <div className="gx-top"><h1>Plan</h1>
-        <span className="gx-pill"><button className={horizonte === 6 ? "on" : ""} onClick={() => setHorizonte(6)} style={horizonte === 6 ? { background: "var(--g-teal)", color: "#fff", width: "auto", padding: "0 10px", borderRadius: 99 } : { width: "auto", padding: "0 10px", borderRadius: 99 }}>6 meses</button>
+        <span className="gx-pill" style={{ display: sub === "sim" ? "none" : undefined }}><button className={horizonte === 6 ? "on" : ""} onClick={() => setHorizonte(6)} style={horizonte === 6 ? { background: "var(--g-teal)", color: "#fff", width: "auto", padding: "0 10px", borderRadius: 99 } : { width: "auto", padding: "0 10px", borderRadius: 99 }}>6 meses</button>
           <button onClick={() => setHorizonte(12)} style={horizonte === 12 ? { background: "var(--g-teal)", color: "#fff", width: "auto", padding: "0 10px", borderRadius: 99 } : { width: "auto", padding: "0 10px", borderRadius: 99 }}>12 meses</button></span></div>
 
+      <div className="gx-chips">
+        <button className={`gx-chip ${sub === "proy" ? "on" : ""}`} onClick={() => setSub("proy")}>Proyección</button>
+        <button className={`gx-chip ${sub === "sim" ? "on" : ""}`} onClick={() => setSub("sim")}>¿Puedo comprar?</button>
+      </div>
+      {sub === "sim" ? <Simulador datos={datos} cfg={cfg} /> : (<>
       {sinIng && <div className="gx-note amber">No hay ingresos cargados para proyectar. Cargá tu sueldo en Más → Sueldos.</div>}
 
       <div className="gx-cols gx-sum">
@@ -127,6 +134,7 @@ export default function Plan() {
         </div>}
         {edit && <Editor cfg={cfg} set={set} dirty={dirty} guardar={guardar} />}
       </div>
+      </>)}
     </>
   );
 }
