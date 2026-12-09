@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { planApi } from "../../api_client";
+import { planApi, metasApi, type MetaAhorro } from "../../api_client";
 import { cicloDe, nombreMes } from "../../lib/ciclo";
-import { CONFIG_VACIA, proyectarPlan, type PlanConfig, type PlanItem } from "../../lib/plan";
+import { CONFIG_VACIA, proyectarPlan, sugerirFondo, type PlanConfig, type PlanItem } from "../../lib/plan";
 import { ars, arsK } from "../../components/gx/format";
 import { useToast } from "../../components/Toast";
 
@@ -14,11 +14,13 @@ export default function Plan() {
   const [horizonte, setHorizonte] = useState<6 | 12>(12);
   const [datos, setDatos] = useState<Datos | null>(null);
   const [cfg, setCfg] = useState<PlanConfig>(CONFIG_VACIA);
+  const [fondo, setFondo] = useState<MetaAhorro | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [edit, setEdit] = useState(false);
   const [dirty, setDirty] = useState(false);
 
   useEffect(() => {
+    metasApi.list().then((ms) => setFondo(ms.find((m) => /emergencia/i.test(m.nombre) && m.moneda === "ARS") ?? null)).catch(() => {});
     Promise.all([planApi.datos(), planApi.getConfig()])
       .then(([d, c]) => { setDatos(d); setCfg(c); })
       .catch((e) => setError(e instanceof Error ? e.message : "Error al cargar"));
@@ -29,6 +31,8 @@ export default function Plan() {
     return proyectarPlan({ inicio: cicloDe(new Date()), meses: horizonte, dolar: datos.dolar, ingresos: datos.ingresos,
       fijos: datos.fijos, cuotas: datos.cuotas, gastosReales: datos.gastosReales, variableBase: datos.variableBase, cfg });
   }, [datos, cfg, horizonte]);
+
+  const sug = useMemo(() => (fondo && meses.length ? sugerirFondo(meses, fondo.acumulado, fondo.objetivo) : null), [fondo, meses]);
 
   if (error) return <div className="gx-card">No se pudo cargar: {error}</div>;
   if (!datos) return <div className="gx-empty">Cargando…</div>;
@@ -72,6 +76,21 @@ export default function Plan() {
         </div>
       </div>
 
+      {fondo && sug && (
+        <div className="gx-card">
+          <h2>Fondo de Emergencia</h2>
+          <div className="gx-row"><b className="gx-num">{ars(fondo.acumulado)}</b><span className="gx-mute gx-grow">de {ars(fondo.objetivo)}</span>
+            <span className="gx-tag">{fondo.objetivo > 0 ? Math.round((fondo.acumulado / fondo.objetivo) * 100) : 0}%</span></div>
+          <div className="gx-bar" style={{ margin: "10px 0" }}><i style={{ width: `${fondo.objetivo > 0 ? Math.min(100, (fondo.acumulado / fondo.objetivo) * 100) : 0}%` }} /></div>
+          <div className="gx-note">
+            {sug.mesLlegada === -1 ? "Ya llegaste al objetivo."
+              : sug.mesLlegada !== null
+                ? <>Mandando lo sugerido (lo que falta para el {cfg.metaAhorro}%, sin pasarte de lo libre) lo completás en <b style={{ textTransform: "capitalize" }}>{nombreMes(meses[sug.mesLlegada].mes)} {meses[sug.mesLlegada].anio}</b>.</>
+                : <>Con lo sugerido llegás a {ars(sug.acumulado[sug.acumulado.length - 1] ?? fondo.acumulado)} en {horizonte} meses ({Math.round(((sug.acumulado[sug.acumulado.length - 1] ?? fondo.acumulado) / Math.max(1, fondo.objetivo)) * 100)}%): no se completa dentro del horizonte.</>}
+          </div>
+          <div className="gx-mute" style={{ fontSize: 12 }}>Es una sugerencia sobre la proyección: el monto de cada mes aparece en «Mes a mes». Para que cuente en tu ahorro real, registrá el depósito en Ahorro.</div>
+        </div>)}
+
       <div className="gx-card">
         <h2>Mes a mes</h2>
         {meses.map((m) => {
@@ -90,6 +109,7 @@ export default function Plan() {
               <div className="gx-mute gx-plan-det">
                 Ingresos {arsK(m.ingresos)} · Fijos {arsK(m.fijos)} · Cuotas {arsK(m.cuotas)} · Variables {arsK(m.variables)}
                 {m.eventos > 0 && <> · <b style={{ color: "var(--g-ink)" }}>Eventos {arsK(m.eventos)}</b></>} · Ahorro {arsK(m.aportes)}
+                {sug && sug.envio[meses.indexOf(m)] > 0 && <> · <b style={{ color: "var(--g-teal)" }}>mandá {arsK(sug.envio[meses.indexOf(m)])} al fondo</b></>}
                 {m.faltaMeta > 0 && <> · <b style={{ color: m.libre >= m.faltaMeta ? "var(--g-teal)" : "var(--g-rose)" }}>faltan {arsK(m.faltaMeta)} para la meta{m.libre >= m.faltaMeta ? " (te alcanza)" : " (no alcanza)"}</b></>}
               </div>
             </div>);
