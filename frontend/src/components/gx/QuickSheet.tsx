@@ -35,12 +35,13 @@ export default function QuickSheet({ gx, onClose, onSaved }: { gx: GxData; onClo
     ? resumenDeCompra(parseISO(fecha), tarjeta.dia_cierre, tarjeta.dia_vencimiento) : null;
   const categoria = cat || gx.categorias.find((c) => c.nombre === "Otros")?.nombre || gx.categorias[0]?.nombre || "Otros";
   const moneda = usd ? "USD" : "ARS";
-  const puedeGuardar = parsed.monto > 0 && parsed.nombre.length > 0 && !saving;
+  const puedeGuardar = parsed.monto > 0 && !saving; // sin detalle: usa la categoría como nombre
 
   async function guardar() {
     setSaving(true);
     try {
-      const nombre = parsed.nombre.charAt(0).toUpperCase() + parsed.nombre.slice(1);
+      const base = parsed.nombre || categoria;
+      const nombre = base.charAt(0).toUpperCase() + base.slice(1);
       if (tarjeta && cuotas > 1) {
         await cuotasApi.create({
           nombre, monto_cuota: Math.round((parsed.monto / cuotas) * 100) / 100, cuota_actual: 1, total_cuotas: cuotas,
@@ -65,7 +66,7 @@ export default function QuickSheet({ gx, onClose, onSaved }: { gx: GxData; onClo
           <button className="gx-chip" onClick={() => setUsd((u) => !u)}>{usd ? "US$" : "ARS"}</button></div>
         <input className="gx-amount" autoFocus inputMode="text" placeholder="3500 café" value={txt}
           onChange={(e) => setTxt(e.target.value)} onKeyDown={(e) => e.key === "Enter" && puedeGuardar && guardar()} />
-        <div className="gx-mute" style={{ marginTop: 6 }}>{parsed.monto > 0 ? <b>{usd ? `US$${parsed.monto}` : ars(parsed.monto)}</b> : "Escribí monto y detalle"} {parsed.nombre && `· ${parsed.nombre}`}</div>
+        <div className="gx-mute" style={{ marginTop: 6 }}>{parsed.monto > 0 ? <b>{usd ? `US$${parsed.monto}` : ars(parsed.monto)}</b> : "Escribí el monto (y un detalle si querés)"} {parsed.nombre && `· ${parsed.nombre}`}</div>
 
         <div className="gx-lbl">Medio</div>
         <div className="gx-chips" style={{ marginTop: 6 }}>

@@ -9,6 +9,8 @@
   padding-bottom:calc(88px + env(safe-area-inset-bottom));
 }
 .gx *{box-sizing:border-box}
+.gx{overflow-x:clip}
+.gx-field[type=date]{min-width:0;max-width:100%;-webkit-appearance:none;appearance:none;text-align:left}
 /* El reset deja html/body/#root con overflow:hidden y alto fijo: con la UI nueva el que scrollea es el documento
    (en iOS el alto fijo + position:fixed dejaba la pantalla "corrida"). */
 html:has(.gx),body:has(.gx),#root:has(.gx){height:auto;min-height:100%;overflow:visible}
@@ -16,7 +18,7 @@ html:has(.gx){-webkit-text-size-adjust:100%}
 :where(.gx) button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 :where(.gx) input,:where(.gx) select{font:inherit;color:inherit}
 .gx-wrap{max-width:880px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px 0}
-.gx-top{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.gx-top{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px}
 .gx-top h1{font-size:22px;margin:0;flex:1;letter-spacing:-.02em}
 .gx-pill{background:var(--g-card);border:1px solid var(--g-line);border-radius:999px;padding:6px 12px;font-size:13px;display:inline-flex;align-items:center;gap:8px}
 .gx-pill button{width:22px;height:22px;border-radius:50%;background:var(--g-teal-soft);color:var(--g-accent);font-weight:700}
@@ -50,7 +52,7 @@ html:has(.gx){-webkit-text-size-adjust:100%}
 .gx-fab{position:fixed;right:18px;bottom:calc(82px + env(safe-area-inset-bottom));width:58px;height:58px;border-radius:50%;background:var(--g-teal);color:#fff;font-size:30px;line-height:1;box-shadow:0 10px 26px rgba(15,118,110,.45);z-index:31;display:grid;place-items:center;transition:transform .15s}
 .gx-fab:active{transform:scale(.92)}
 .gx-sheet-bg{position:fixed;inset:0;background:rgba(20,30,32,.45);z-index:50;display:flex;align-items:flex-end;justify-content:center;animation:gxfade .18s}
-.gx-sheet{background:var(--g-card);width:100%;max-width:560px;border-radius:24px 24px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto;animation:gxup .25s cubic-bezier(.2,.8,.2,1)}
+.gx-sheet{background:var(--g-card);width:100%;max-width:560px;border-radius:24px 24px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));max-height:92vh;overflow:auto;overflow-x:hidden;animation:gxup .25s cubic-bezier(.2,.8,.2,1)}
 @keyframes gxup{from{transform:translateY(40px);opacity:0}} @keyframes gxfade{from{opacity:0}}
 .gx-sheet h3{margin:0 0 12px;font-size:17px}
 .gx-amount{width:100%;font-size:38px;font-weight:700;border:0;border-bottom:2px solid var(--g-line);outline:0;padding:6px 0;background:transparent;letter-spacing:-.02em}
