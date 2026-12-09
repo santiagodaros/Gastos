@@ -162,3 +162,19 @@
   .gx-rail button.on::before{background:var(--g-teal);border-color:var(--g-teal);box-shadow:0 0 0 3px color-mix(in srgb,var(--g-teal) 22%,transparent)}
   .gx-navlbl{padding:16px 14px 4px}
 }
+
+/* Impacto de una compra */
+.gx-impacto{background:var(--g-bg);border:1px solid var(--g-line);border-radius:14px;padding:12px 14px;margin:14px 0 10px;font-size:13.5px}
+.gx-impacto p{margin:8px 0 0;line-height:1.45}.gx-impacto p:first-child{margin-top:0}
+.gx-steps{list-style:none;margin:0;padding:0;display:flex;gap:6px;align-items:stretch}
+.gx-steps li{flex:1;display:flex;flex-direction:column;gap:2px;position:relative;padding:8px;background:var(--g-card);border:1px solid var(--g-line);border-radius:10px;min-width:0}
+.gx-steps li b{font-size:14px}.gx-steps li span{font-size:11.5px;color:var(--g-mute);line-height:1.25}
+.gx-steps li.on{background:var(--g-teal-soft);border-color:var(--g-teal-2)}.gx-steps li.on b{color:var(--g-accent)}
+.gx-cal{display:flex;gap:6px;margin-top:10px;overflow-x:auto;padding-bottom:2px}
+.gx-cal-m{flex:none;display:flex;flex-direction:column;gap:1px;padding:6px 9px;background:var(--g-card);border:1px solid var(--g-line);border-radius:10px;min-width:66px}
+.gx-cal-m i{font-style:normal;font-size:11px;color:var(--g-mute);text-transform:uppercase;letter-spacing:.04em}.gx-cal-m b{font-size:12.5px}
+.gx-cal-m.on{border-color:var(--g-teal-2);background:var(--g-teal-soft)}
+.gx-cal-gap{align-self:center;color:var(--g-mute)}
+.gx-help{background:var(--g-card);border:1px solid var(--g-line);border-radius:14px;padding:10px 14px;margin-bottom:12px;font-size:13.5px;color:var(--g-mute)}
+.gx-help summary{cursor:pointer;font-weight:600;color:var(--g-ink);list-style:none}.gx-help summary::-webkit-details-marker{display:none}
+.gx-help ul{margin:8px 0 2px;padding-left:18px;line-height:1.5}

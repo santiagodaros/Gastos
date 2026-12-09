@@ -9,7 +9,7 @@ import type { GxData } from "../../components/gx/useGx";
 
 type F = "todos" | "tarjetas" | "efectivo" | "cuotas";
 
-export default function Movimientos({ gx }: { gx: GxData }) {
+export default function Movimientos({ gx, onImportar }: { gx: GxData; onImportar: () => void }) {
   const { anio, mes, prev, next } = usePeriod();
   const toast = useToast();
   const [f, setF] = useState<F>("todos");
@@ -38,7 +38,17 @@ export default function Movimientos({ gx }: { gx: GxData }) {
   return (
     <>
       <div className="gx-top"><h1>Movimientos</h1>
+        <button className="gx-chip" onClick={onImportar}>Conciliar resumen</button>
         <span className="gx-pill"><button onClick={prev}>‹</button><b style={{ textTransform: "capitalize" }}>{nombreMes(mes)} {anio}</b><button onClick={next}>›</button></span></div>
+      <details className="gx-help">
+        <summary>ⓘ ¿En qué mes aparece cada gasto?</summary>
+        <ul>
+          <li><b>Efectivo y débito:</b> en el mes de cobro en que lo hacés.</li>
+          <li><b>Crédito:</b> en el mes en que <i>pagás el resumen</i> (vencimiento), no en el de la compra.</li>
+          <li><b>Cuotas:</b> la 1ª en el mes del vencimiento de ese resumen y una por mes después. En el mes de la compra no se descuenta nada.</li>
+          <li>El mes de cobro va del último día hábil del mes anterior al día previo al último hábil del actual.</li>
+        </ul>
+      </details>
       <div className="gx-chips">
         {(["todos", "tarjetas", "efectivo", "cuotas"] as F[]).map((k) =>
           <button key={k} className={`gx-chip ${f === k ? "on" : ""}`} onClick={() => setF(k)} style={{ textTransform: "capitalize" }}>{k}</button>)}

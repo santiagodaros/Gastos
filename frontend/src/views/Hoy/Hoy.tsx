@@ -7,7 +7,7 @@ import { ars, fechaCorta } from "../../components/gx/format";
 import type { GxData } from "../../components/gx/useGx";
 import type { Tarjeta } from "../../api_client";
 
-export default function Hoy({ gx, onVerMovs }: { gx: GxData; onVerMovs: () => void }) {
+export default function Hoy({ gx, onVerMovs, onImportar }: { gx: GxData; onVerMovs: () => void; onImportar: () => void }) {
   const { anio, mes, prev, next, isCurrent } = usePeriod();
   const { resumen: r, gastos, sobres, tarjetas, cuotas, loading, error } = gx;
   if (error) return <div className="gx-card">No se pudo cargar: {error}</div>;
@@ -91,7 +91,8 @@ export default function Hoy({ gx, onVerMovs }: { gx: GxData; onVerMovs: () => vo
 
       {porTarjeta.length > 0 && (
         <div className="gx-card" id="hoy-tarjetas">
-          <h2>Tarjetas · se pagan en {nombreMes(mes)}</h2>
+          <div className="gx-row"><h2 className="gx-grow" style={{ margin: 0 }}>Tarjetas · se pagan en {nombreMes(mes)}</h2>
+            <button className="gx-tag" onClick={onImportar}>Conciliar resumen</button></div>
           {porTarjeta.map(({ t, total, cuotas: cu }) => {
             const v = vencimiento(t);
             return (
