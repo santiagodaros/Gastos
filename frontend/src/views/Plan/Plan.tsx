@@ -65,7 +65,7 @@ export default function Plan({ sub, onSub }: { sub: PlanSub; onSub: (s: PlanSub)
         <button className={`gx-chip ${sub === "sim" ? "on" : ""}`} onClick={() => onSub("sim")}>¿Puedo comprar?</button>
       </div>
       {sub === "sim" ? <Simulador datos={datos} cfg={cfg} /> : (<>
-      {sinIng && <div className="gx-note amber">No hay ingresos cargados para proyectar. Cargá tu sueldo en Más → Sueldos.</div>}
+      {sinIng && <div className="gx-note amber">No hay ingresos cargados para proyectar. Cargá tu sueldo en Plan → Sueldos.</div>}
 
       <div className="gx-cols gx-sum">
         <div className="gx-card gx-hero">
