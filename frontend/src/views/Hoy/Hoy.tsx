@@ -1,3 +1,4 @@
+import RepartoCobro from "../../components/gx/RepartoCobro";
 import NotificationBell from "../../components/NotificationBell";
 import { usePeriod } from "../../lib/period";
 import { cuotaEnMes } from "../../lib/finance";
@@ -66,6 +67,8 @@ export default function Hoy({ gx, onVerMovs }: { gx: GxData; onVerMovs: () => vo
           <span>Gastos {ars(r.total_gastos)}</span><span>Ahorro {ars(r.ahorro)} ({tasaAhorro.toFixed(0)}%)</span>
         </div>
       </div>
+
+      {isCurrent && <RepartoCobro />}
 
       <div className="gx-cols">
       {sobres.length > 0 && (

@@ -12,10 +12,15 @@ export interface PlanConfig {
   eventos: PlanItem[];                       // gastos extra / recurrentes puntuales (desde-hasta)
   aportes: PlanItem[];                       // ahorro planificado (reservas incluidas)
   reservas?: ReservasCfg;                    // reservas que viven dentro de un mismo FCI
+  usd?: UsdCfg;                              // suscripciones en dólares: caja y pagos anuales
 }
 export interface RetiroReserva { id: string; metaId: number; nombre: string; monto: number; en: MesRef }
 export interface ReservasCfg { fciNombre: string; fciSaldo: number; fciFecha: string; metaIds: number[]; retiros: RetiroReserva[] }
 export const RESERVAS_VACIAS: ReservasCfg = { fciNombre: "FCI", fciSaldo: 0, fciFecha: "", metaIds: [], retiros: [] };
+
+export interface AnualUsd { id: string; nombre: string; usd: number; mes: number }
+export interface UsdCfg { disponible: number; anuales: AnualUsd[] }
+export const USD_VACIO: UsdCfg = { disponible: 0, anuales: [] };
 
 export const CONFIG_VACIA: PlanConfig = { inflacion: 0, metaAhorro: 35, ajustes: [], eventos: [], aportes: [] };
 
