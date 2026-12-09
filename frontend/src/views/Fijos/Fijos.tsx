@@ -2,7 +2,8 @@ import { useState, useEffect } from "react";
 import { fijosApi, categoriasApi, tarjetasApi, type GastoFijo, type GastoFijoCreate, type Categoria, type Tarjeta } from "../../api_client";
 import { getCotizacionDolar } from "../../lib/finance";
 import { Card } from "../../components/Card";
-import { Modal, ConfirmModal } from "../../components/Modal";
+import { Modal } from "../../components/Modal";
+import { nombreMes } from "../../lib/ciclo";
 import PeriodSelector from "../../components/PeriodSelector";
 import { usePeriod } from "../../lib/period";
 import "../../styles/abm.css";
@@ -40,13 +41,16 @@ export default function Fijos() {
   const [editItem, setEditItem] = useState<GastoFijo | null>(null);
   const [form, setForm]         = useState<GastoFijoCreate>({ ...EMPTY_FORM });
   const [toDelete, setToDelete] = useState<GastoFijo | null>(null);
+  const [alcance, setAlcance] = useState<"adelante" | "mes">("adelante");
+  const [alcanceDel, setAlcanceDel] = useState<"mes" | "adelante" | "todo">("adelante");
+  const periodoTxt = `${nombreMes(mes)} ${anio}`;
   const [deleting, setDeleting] = useState(false);
 
 
   function load() {
     setLoading(true);
     setError(null);
-    fijosApi.list(anio, mes)
+    fijosApi.listVigentes(anio, mes)
       .then(setItems)
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
@@ -69,6 +73,7 @@ export default function Fijos() {
     // mes/anio = currently viewed month, so the change applies "from here forward"
     setForm({ nombre: item.nombre, monto: item.monto, activo: item.activo, moneda: item.moneda, mes, anio, categoria: item.categoria || "Sin categoría", nota: item.nota ?? null, ...(item.tarjeta_id !== undefined ? { tarjeta_id: item.tarjeta_id } : {}) });
     setEditItem(item);
+    setAlcance("adelante");
     setModal("edit");
   }
 
@@ -77,7 +82,8 @@ export default function Fijos() {
     setSaving(true);
     try {
       if (modal === "edit" && editItem) {
-        await fijosApi.update(editItem.id, form);
+        const { mes: _m, anio: _a, ...cambios } = form; void _m; void _a;
+        await fijosApi.aplicar(editItem, { anio, mes }, alcance, cambios);
       } else {
         await fijosApi.create(form);
       }
@@ -94,7 +100,7 @@ export default function Fijos() {
     if (!toDelete) return;
     setDeleting(true);
     try {
-      await fijosApi.delete(toDelete.id);
+      await fijosApi.quitar(toDelete, { anio, mes }, alcanceDel);
       setToDelete(null);
       load();
     } finally {
@@ -169,7 +175,7 @@ export default function Fijos() {
                           <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
                         </svg>
                       </button>
-                      <button className="row-action-btn danger" onClick={() => setToDelete(item)} title="Eliminar">
+                      <button className="row-action-btn danger" onClick={() => { setAlcanceDel("adelante"); setToDelete(item); }} title="Sacar">
                         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                           <polyline points="3 6 5 6 21 6" />
                           <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
@@ -264,6 +270,19 @@ export default function Fijos() {
                 style={{ resize: "vertical" }}
               />
             </div>
+            {modal === "edit" && (
+              <div className="form__field">
+                <label className="form__label">¿Hasta cuándo aplica este cambio?</label>
+                <label style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "4px 0" }}>
+                  <input type="radio" checked={alcance === "adelante"} onChange={() => setAlcance("adelante")} />
+                  <span>Desde {periodoTxt} en adelante<br /><small style={{ color: "var(--text-muted)" }}>Los meses anteriores quedan como estaban; reemplaza cualquier cambio que ya tengas cargado más adelante.</small></span>
+                </label>
+                <label style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "4px 0" }}>
+                  <input type="radio" checked={alcance === "mes"} onChange={() => setAlcance("mes")} />
+                  <span>Solo {periodoTxt}<br /><small style={{ color: "var(--text-muted)" }}>El mes siguiente vuelve a como estaba. Con «Inactivo» es «este mes no hubo».</small></span>
+                </label>
+              </div>
+            )}
             <div className="form__actions">
               <button type="button" className="btn-ghost" onClick={() => setModal(null)}>Cancelar</button>
               <button type="submit" className="btn-primary" disabled={saving}>{saving ? "Guardando..." : "Guardar"}</button>
@@ -273,7 +292,23 @@ export default function Fijos() {
       )}
 
       {toDelete && (
-        <ConfirmModal subject={toDelete.nombre} onConfirm={handleDelete} onClose={() => setToDelete(null)} loading={deleting} />
+        <Modal title={`Sacar «${toDelete.nombre}»`} onClose={() => setToDelete(null)}>
+          <div className="form">
+            {([
+              ["mes", `Solo ${periodoTxt}`, "Este mes no hubo; el mes siguiente vuelve a contar."],
+              ["adelante", `Desde ${periodoTxt} en adelante`, "Deja de contar de acá en más. Los meses anteriores quedan intactos y podés reactivarlo."],
+              ["todo", "Borrarlo por completo", "Se elimina también de los meses anteriores: cambian los totales del historial."],
+            ] as const).map(([v, t, d]) => (
+              <label key={v} style={{ display: "flex", gap: 8, alignItems: "flex-start", padding: "6px 0" }}>
+                <input type="radio" checked={alcanceDel === v} onChange={() => setAlcanceDel(v)} />
+                <span><b style={v === "todo" ? { color: "var(--danger, #e11d48)" } : undefined}>{t}</b><br /><small style={{ color: "var(--text-muted)" }}>{d}</small></span>
+              </label>))}
+            <div className="form__actions">
+              <button type="button" className="btn-ghost" onClick={() => setToDelete(null)}>Cancelar</button>
+              <button type="button" className="btn-primary" onClick={handleDelete} disabled={deleting}>{deleting ? "Guardando..." : "Confirmar"}</button>
+            </div>
+          </div>
+        </Modal>
       )}
     </div>
   );

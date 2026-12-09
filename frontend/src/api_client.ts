@@ -429,39 +429,63 @@ export const fijosApi = {
     return { ...row, grupo_id: row.id };
   },
 
-  update: async (id: number, body: GastoFijoCreate): Promise<GastoFijo> => {
-    const { data: existing, error: fetchErr } = await supabase
-      .from("gastos_fijos").select("id, grupo_id, mes, anio").eq("id", id).single();
-    if (fetchErr) throw new Error(fetchErr.message);
+  /** Vigentes del mes, incluidos los que quedaron inactivos (para poder reactivarlos). */
+  listVigentes: async (anio: number, mes: number): Promise<GastoFijo[]> => {
+    const { data, error } = await supabase.from("gastos_fijos").select("*");
+    const { getFijosVigentes } = await import("./lib/finance");
+    return getFijosVigentes(ok(data, error, []) as GastoFijo[], anio, mes);
+  },
 
-    const existingPeriodo = existing.anio * 12 + existing.mes;
-    const nuevoPeriodo    = body.anio  * 12 + body.mes;
+  /**
+   * Cambia un fijo a partir de (anio, mes).
+   *  · "adelante": desde ese mes en adelante (reemplaza cualquier cambio programado más adelante).
+   *  · "mes": solo ese mes; el mes siguiente vuelve a quedar como estaba.
+   * El historial anterior no se toca. Cada grupo es una línea de tiempo de versiones.
+   */
+  aplicar: async (
+    item: GastoFijo,
+    desde: { anio: number; mes: number },
+    alcance: "mes" | "adelante",
+    cambios: Partial<GastoFijoCreate>,
+  ): Promise<void> => {
     const userId = await uid();
-
-    if (nuevoPeriodo <= existingPeriodo) {
-      // Same or earlier month → update in-place
-      const { data, error } = await supabase
-        .from("gastos_fijos").update(body).eq("id", id)
-        .select("*").single();
-      return ok(data, error);
-    } else {
-      // Future month → new version, history preserved
-      const { data, error } = await supabase
-        .from("gastos_fijos")
-        .insert({ ...body, user_id: userId, grupo_id: existing.grupo_id })
-        .select("*").single();
-      return ok(data, error);
+    const { data, error } = await supabase.from("gastos_fijos").select("*").eq("grupo_id", item.grupo_id);
+    if (error) throw new Error(error.message);
+    const vers = (data ?? []) as GastoFijo[];
+    const per = (r: { anio: number; mes: number }) => r.anio * 12 + r.mes;
+    const p0 = per(desde);
+    const p1 = alcance === "mes" ? p0 : null;
+    const base = vers.filter((v) => per(v) <= p0).sort((a, b) => per(b) - per(a))[0] ?? item;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const limpio = ({ id, ...r }: GastoFijo & { created_at?: string }) => { delete r.created_at; return r; };
+    const nueva = { ...limpio(base), ...cambios, mes: desde.mes, anio: desde.anio, user_id: userId, grupo_id: item.grupo_id };
+    const filas: Record<string, unknown>[] = [nueva];
+    if (p1 !== null && !vers.some((v) => per(v) === p1 + 1)) {
+      const sig = { anio: Math.floor(p1 / 12), mes: (p1 % 12) + 1 };
+      filas.push({ ...limpio(base), mes: sig.mes, anio: sig.anio, user_id: userId, grupo_id: item.grupo_id });
+    }
+    // Primero inserta lo nuevo, después borra lo reemplazado: si algo falla no se pierde el dato.
+    const ins = await supabase.from("gastos_fijos").insert(filas);
+    if (ins.error) throw new Error(ins.error.message);
+    const viejos = vers.filter((v) => per(v) >= p0 && (p1 === null || per(v) <= p1)).map((v) => v.id);
+    if (viejos.length) {
+      const del = await supabase.from("gastos_fijos").delete().in("id", viejos);
+      if (del.error) throw new Error(del.error.message);
     }
   },
 
-  delete: async (id: number) => {
-    const { data, error } = await supabase
-      .from("gastos_fijos").select("grupo_id").eq("id", id).single();
+  /** Saca un fijo: "mes" = solo ese mes · "adelante" = de ese mes en adelante (queda el historial) · "todo" = borra todo, historial incluido. */
+  quitar: async (item: GastoFijo, desde: { anio: number; mes: number }, alcance: "mes" | "adelante" | "todo"): Promise<void> => {
+    if (alcance === "mes") return fijosApi.aplicar(item, desde, "mes", { activo: 0 });
+    if (alcance === "adelante") {
+      const { data, error } = await supabase.from("gastos_fijos").select("id, anio, mes").eq("grupo_id", item.grupo_id);
+      if (error) throw new Error(error.message);
+      const p0 = desde.anio * 12 + desde.mes;
+      const hayAntes = (data ?? []).some((v: { anio: number; mes: number }) => v.anio * 12 + v.mes < p0);
+      if (hayAntes) return fijosApi.aplicar(item, desde, "adelante", { activo: 0 });
+    }
+    const { error } = await supabase.from("gastos_fijos").delete().eq("grupo_id", item.grupo_id);
     if (error) throw new Error(error.message);
-    const { error: delErr } = await supabase
-      .from("gastos_fijos").delete().eq("grupo_id", data.grupo_id);
-    if (delErr) throw new Error(delErr.message);
-    return { deleted: true };
   },
 };
 
