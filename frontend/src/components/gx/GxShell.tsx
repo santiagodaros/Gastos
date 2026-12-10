@@ -12,6 +12,8 @@ import Ahorro from "../../views/Ahorro/Ahorro";
 import Cierre from "../../views/Cierre/Cierre";
 import Suscripciones from "../../views/Suscripciones/Suscripciones";
 import QuickSheet from "./QuickSheet";
+import PagoResumenSheet from "./PagoResumenSheet";
+import IngresosExtraSheet from "./IngresosExtraSheet";
 import ImportResumen from "../ImportResumen";
 import ThemeSwitch from "./ThemeSwitch";
 import { useGx } from "./useGx";
@@ -22,11 +24,12 @@ type Sub = { id: string; label: string; view?: GxView; plan?: PlanSub; ahorro?: 
 type Item = { id: GxView; label: string; Ico: LucideIcon };
 type Section = { id: string; label: string; Ico: LucideIcon; views: GxView[]; subs: Sub[]; desk?: boolean };
 
-export type PlanSub = "proy" | "sim";
+export type PlanSub = "proy" | "metas" | "aportes" | "sim";
 export type AhorroSub = "metas" | "reservas";
 
 const HOY_SUBS: Sub[] = [
   { id: "hoy-resumen", label: "Resumen" },
+  { id: "hoy-desglose", label: "Desglose" },
   { id: "hoy-cobro", label: "Cuando cobres" },
   { id: "hoy-sobres", label: "Sobres" },
   { id: "hoy-tarjetas", label: "Tarjetas" },
@@ -40,7 +43,7 @@ const SECTIONS: Section[] = [
     { id: "fijos", label: "Gastos fijos", view: "fijos" }, { id: "cuotas", label: "Cuotas", view: "cuotas" },
     { id: "historial", label: "Historial", view: "historial" }] },
   { id: "plan", label: "Plan", Ico: ChartNoAxesCombined, views: ["plan", "cierre", "subs", "sueldos"], subs: [
-    { id: "proy", label: "Proyección", view: "plan", plan: "proy" }, { id: "sim", label: "¿Puedo comprar?", view: "plan", plan: "sim" },
+    { id: "proy", label: "Proyección", view: "plan", plan: "proy" }, { id: "metas", label: "Proyección metas", view: "plan", plan: "metas" }, { id: "aportes", label: "Aportes", view: "plan", plan: "aportes" }, { id: "sim", label: "¿Puedo comprar?", view: "plan", plan: "sim" },
     { id: "cierre", label: "Cierre del mes", view: "cierre" }, { id: "subs", label: "Suscripciones USD", view: "subs" },
     { id: "sueldos", label: "Sueldos", view: "sueldos" }] },
   { id: "ahorro", label: "Ahorro", Ico: PiggyBank, views: ["ahorro"], subs: [
@@ -72,6 +75,8 @@ function Inner({ renderLegacy }: Props) {
   const [mobileMore, setMobileMore] = useState(false); // en celular, «Más» abre la lista
   const [sheet, setSheet] = useState(false);
   const [importando, setImportando] = useState(false);
+  const [pagando, setPagando] = useState(false);
+  const [extras, setExtras] = useState(false);
   const [planSub, setPlanSub] = useState<PlanSub>("proy");
   const [ahorroSub, setAhorroSub] = useState<AhorroSub>("metas");
   const [hoyAct, setHoyAct] = useState("hoy-resumen");
@@ -129,8 +134,8 @@ function Inner({ renderLegacy }: Props) {
         <button className="gx-more-item" onClick={signOut} style={{ marginTop: 10 }}><span className="gx-mi"><LogOut size={20} strokeWidth={1.75} /></span><span className="gx-grow">Cerrar sesión</span></button>
       </div>
     </>);
-  else if (view === "hoy") body = <Hoy gx={gx} onVerMovs={() => pick("movs")} onImportar={() => setImportando(true)} />;
-  else if (view === "movs") body = <Movimientos gx={gx} onImportar={() => setImportando(true)} />;
+  else if (view === "hoy") body = <Hoy gx={gx} onVerMovs={() => pick("movs")} onImportar={() => setImportando(true)} onResumenPagado={() => setPagando(true)} onIngresosExtra={() => setExtras(true)} />;
+  else if (view === "movs") body = <Movimientos gx={gx} onImportar={() => setImportando(true)} onResumenPagado={() => setPagando(true)} />;
   else if (view === "plan") body = <Plan sub={planSub} onSub={setPlanSub} />;
   else if (view === "cierre") body = <>{backChip}<Cierre gx={gx} /></>;
   else if (view === "subs") body = <>{backChip}<Suscripciones /></>;
@@ -162,6 +167,8 @@ function Inner({ renderLegacy }: Props) {
             <button className="gx-tab gx-tab--quiet" onClick={signOut}><LogOut size={18} strokeWidth={1.75} /><span>Cerrar sesión</span></button>
           </div>
         </nav>
+        {pagando && <PagoResumenSheet anio={anio} mes={mes} tarjetas={gx.tarjetas} gastos={gx.gastos} onClose={() => setPagando(false)} onSaved={() => gx.reload()} />}
+        {extras && <IngresosExtraSheet anio={anio} mes={mes} onClose={() => setExtras(false)} onSaved={() => gx.reload()} />}
         {importando && <ImportResumen anio={anio} mes={mes} onClose={() => setImportando(false)} onApplied={() => gx.reload()} />}
         {sheet && <QuickSheet gx={gx} onClose={() => setSheet(false)} onSaved={() => { setSheet(false); gx.reload(); }} />}
       </div>

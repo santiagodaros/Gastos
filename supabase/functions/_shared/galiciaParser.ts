@@ -24,6 +24,8 @@ export interface ParsedStatement {
   transacciones: StmtTx[];
   /** Impuestos, percepciones, intereses y comisiones (con signo; las devoluciones son negativas). */
   cargos: StmtTx[];
+  /** Percepción 30% (RG 5617 / RG 4815) sobre consumos en USD: el resumen la muestra pero NO se paga si los dólares se pagan con dólares propios. Ya excluida de `cargos`. */
+  percepcionUsd: number;
   /** Fechas del resumen (YYYY-MM-DD) si se pudieron leer. */
   cierre?: string;
   vencimiento?: string;
@@ -140,7 +142,11 @@ export function parseGaliciaStatement(lines: string[]): ParsedStatement {
     if (!cuotaMatch && CARGO_RE.test(line)) cargos.push(tx); else transacciones.push(tx);
   }
 
-  return { tarjeta, transacciones, cargos, ...meta };
+  // La percepción del 30% por consumos en moneda extranjera no se paga con pesos: la separamos de los cargos.
+  const esPercepcionUsd = (c: StmtTx) => c.monto > 0 && /\bRG\s*(5617|4815)\b/i.test(c.descripcion) && /30\s*%/.test(c.descripcion);
+  const percepcionUsd = Math.round(cargos.filter(esPercepcionUsd).reduce((a, c) => a + c.monto, 0) * 100) / 100;
+  const cargosPagables = cargos.filter((c) => !esPercepcionUsd(c));
+  return { tarjeta, transacciones, cargos: cargosPagables, percepcionUsd, ...meta };
 }
 
 const MES_LARGO: Record<string, number> = { enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7, agosto: 8, septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12 };

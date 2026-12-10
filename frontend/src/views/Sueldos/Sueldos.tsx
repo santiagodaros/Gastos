@@ -74,6 +74,7 @@ export default function Sueldos() {
         </div>
       </div>
 
+      <p style={{ fontSize: "var(--text-sm)", color: "var(--text-muted)" }}>El aguinaldo y otros ingresos que todavía no cobraste no van en «Otros»: cargalos en Hoy → Desglose → <b>Ingresos extra</b>. Quedan «a cobrar» y no suman a «Te queda» hasta que los marques cobrados.</p>
       {error && <p style={{ color: "var(--negative)", fontSize: "var(--text-sm)" }}>{error}</p>}
 
       <div style={{

@@ -87,6 +87,8 @@ export interface Conciliacion {
   totalAppUsd: number;
   /** Total a pagar − (consumos + cargos): pagos y saldo del resumen anterior que el banco arrastra. */
   ajusteSaldo: number | null;
+  /** Percepción 30% por consumos USD: no se paga con pesos (ya fuera de cargos y del total). */
+  percepcionUsd: number;
   /** ¿Leí todo? Lo que sumé vs. el «total de consumos» que imprime el banco. */
   lectura: { ok: boolean; leidoArs: number; impresoArs: number; leidoUsd: number; impresoUsd: number } | null;
   /** «Cuotas a vencer» del banco vs. lo que tenés en la app para esos meses de cobro. */
@@ -187,7 +189,7 @@ export function conciliar(inp: {
   const consumosLeidos = consumos + cuotasSum;
   const imp = parsed.consumosImpresos;
   const lectura = imp ? { ok: Math.abs(consumosLeidos - imp.ars) < 1 && Math.abs(usdTx - imp.usd) < 0.05, leidoArs: consumosLeidos, impresoArs: imp.ars, leidoUsd: usdTx, impresoUsd: imp.usd } : null;
-  const ajusteSaldo = parsed.totalAPagar ? Math.round((parsed.totalAPagar.ars - (consumosLeidos + cargosSum)) * 100) / 100 : null;
+  const ajusteSaldo = parsed.totalAPagar ? Math.round((parsed.totalAPagar.ars - (consumosLeidos + cargosSum + (parsed.percepcionUsd ?? 0))) * 100) / 100 : null;
 
   // Cuotas futuras: el 1er mes del banco es el del próximo resumen → se paga con el cobro de su vencimiento.
   const base: Mes = parsed.proximoVencimiento ? cicloDe(parseISO(parsed.proximoVencimiento)) : sumarMes({ anio, mes }, 1);
@@ -198,7 +200,7 @@ export function conciliar(inp: {
   });
 
   return {
-    compras: filas, cuotas: filasC, totalAppUsd, ajusteSaldo, lectura, futuras, gastosSinResumen, cuotasSinResumen, cargos: parsed.cargos,
+    compras: filas, cuotas: filasC, totalAppUsd, ajusteSaldo, percepcionUsd: parsed.percepcionUsd ?? 0, lectura, futuras, gastosSinResumen, cuotasSinResumen, cargos: parsed.cargos,
     totalResumen: { ars: consumos + cuotasSum + cargosSum, usd, consumos, cuotas: cuotasSum, cargos: cargosSum }, totalApp,
   };
 }

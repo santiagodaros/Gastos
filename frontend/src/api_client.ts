@@ -6,7 +6,7 @@
 
 import { supabase } from "./lib/supabase";
 import { cicloDe, parseISO } from "./lib/ciclo";
-import { CONFIG_VACIA, type PlanConfig } from "./lib/plan";
+import { CONFIG_VACIA, USD_VACIO, type PlanConfig } from "./lib/plan";
 import { compressImage } from "./lib/comprobante";
 import {
   getCotizacionDolar,
@@ -140,15 +140,38 @@ export interface Posicion {
 }
 export type PosicionCreate = Omit<Posicion, "id">;
 
+/** Resumen de tarjeta pagado, cargado solo por su total (compras anteriores a la app). */
+export interface PagoResumen {
+  id: number; tarjeta_id: number | null; mes: number; anio: number; fecha_pago?: string | null;
+  total_ars: number; usd: number; usd_origen: "saldo" | "compra"; tc_compra?: number | null;
+  descontado_caja?: boolean; nota?: string | null;
+}
+export type PagoResumenCreate = Omit<PagoResumen, "id">;
+
+/** Ingreso extra (aguinaldo, bono…): suma al disponible solo cuando está cobrado. */
+export interface IngresoExtra {
+  id: number; mes: number; anio: number; nombre: string; monto: number; moneda: string;
+  fecha_esperada?: string | null; cobrado: boolean; fecha_cobro?: string | null;
+  reparto?: { meta_id: number; monto: number | null }[] | null;
+}
+export type IngresoExtraCreate = Omit<IngresoExtra, "id">;
+
+export interface ResumenTarjetaPago { tarjeta_id: number | null; ars: number; usd: number; usd_origen: "saldo" | "compra"; tc: number | null }
+
 export interface Resumen {
   mes: number;
   anio: number;
-  ingresos: number;
+  ingresos: number;          // lo cobrado: sueldo + otros + extras ya cobrados
   sueldo: number;
   otros: number;
+  ingresos_extra_cobrados: number;
+  ingresos_a_cobrar: number; // extras todavía no cobrados: NO suman al disponible
   gastos_fijos: number;
   gastos_mensuales: number;
   cuotas: number;
+  gastos_resumenes: number;  // resúmenes pagados cargados por total (pesos + dólares comprados con pesos)
+  resumenes: ResumenTarjetaPago[];
+  usd_propios: number;       // consumos USD de tarjeta que se pagan con dólares propios: no restan pesos
   total_gastos: number;
   ahorro: number;            // depositado en metas ese mes (ARS); resta del balance
   balance: number;
@@ -246,13 +269,15 @@ export const resumenApi = {
     await cotizacionesApi.ensureCurrent();
     const [current, rateMap] = await Promise.all([getDolarRate(), cotizacionesApi.getMap()]);
     const rateFor = makeRateFor(rateMap, current);
-    const [ingRes, fijRes, menRes, cuoRes, pauRes, ahorros] = await Promise.all([
+    const [ingRes, fijRes, menRes, cuoRes, pauRes, ahorros, pagos, ingresosExtra] = await Promise.all([
       supabase.from("ingresos").select("*").eq("mes", mes).eq("anio", anio).maybeSingle(),
       supabase.from("gastos_fijos").select("*"),
       supabase.from("gastos_mensuales").select("*").eq("mes", mes).eq("anio", anio),
       supabase.from("cuotas").select("*").eq("activa", 1),
       supabase.from("cuotas_pausadas").select("cuota_id").eq("mes", mes).eq("anio", anio),
       ahorroPorMes(rateFor),
+      pagosResumenApi.list(anio, mes),
+      ingresosExtraApi.list(anio, mes),
     ]);
     return calcularResumen(
       anio, mes,
@@ -263,6 +288,7 @@ export const resumenApi = {
       new Set((pauRes.data ?? []).map((p: { cuota_id: number }) => p.cuota_id)),
       rateFor,
       ahorros.get(`${anio}-${mes}`) ?? 0,
+      { pagos, ingresosExtra },
     );
   },
 
@@ -520,6 +546,74 @@ export const ingresosApi = {
   },
 };
 
+// ─── Resúmenes pagados (solo total) e ingresos a cobrar ─────────────────────────
+// Tablas de supabase/pagos_resumen_e_ingresos.sql: si todavía no se crearon, las lecturas devuelven [].
+
+async function ajustarCajaUsd(delta: number) {
+  const cfg = await planApi.getConfig();
+  const u = { ...USD_VACIO, ...(cfg.usd ?? {}) };
+  await planApi.saveConfig({ ...cfg, usd: { ...u, disponible: Math.max(0, u.disponible + delta) } });
+}
+
+export const pagosResumenApi = {
+  list: async (anio: number, mes: number): Promise<PagoResumen[]> => {
+    const { data, error } = await supabase.from("pagos_resumen").select("*").eq("mes", mes).eq("anio", anio);
+    return error ? [] : (data ?? []) as PagoResumen[];
+  },
+  all: async (): Promise<PagoResumen[]> => {
+    const { data, error } = await supabase.from("pagos_resumen").select("*");
+    return error ? [] : (data ?? []) as PagoResumen[];
+  },
+  create: async (body: PagoResumenCreate, descontarCaja = false): Promise<PagoResumen> => {
+    const { data, error } = await supabase.from("pagos_resumen")
+      .insert({ ...body, descontado_caja: descontarCaja && body.usd_origen === "saldo" && body.usd > 0, user_id: await uid() })
+      .select("*").single();
+    if (error) throw new Error(error.message.includes("pagos_resumen") ? "Falta correr supabase/pagos_resumen_e_ingresos.sql" : error.message);
+    if (descontarCaja && body.usd_origen === "saldo" && body.usd > 0) await ajustarCajaUsd(-body.usd).catch(() => {});
+    return data as PagoResumen;
+  },
+  delete: async (p: PagoResumen) => {
+    const { error } = await supabase.from("pagos_resumen").delete().eq("id", p.id);
+    if (error) throw new Error(error.message);
+    if (p.descontado_caja && p.usd > 0) await ajustarCajaUsd(p.usd).catch(() => {});
+  },
+};
+
+export const ingresosExtraApi = {
+  list: async (anio: number, mes: number): Promise<IngresoExtra[]> => {
+    const { data, error } = await supabase.from("ingresos_extra").select("*").eq("mes", mes).eq("anio", anio).order("fecha_esperada");
+    return error ? [] : (data ?? []) as IngresoExtra[];
+  },
+  all: async (): Promise<IngresoExtra[]> => {
+    const { data, error } = await supabase.from("ingresos_extra").select("*");
+    return error ? [] : (data ?? []) as IngresoExtra[];
+  },
+  create: async (body: IngresoExtraCreate): Promise<IngresoExtra> => {
+    const { data, error } = await supabase.from("ingresos_extra").insert({ ...body, user_id: await uid() }).select("*").single();
+    if (error) throw new Error(error.message.includes("ingresos_extra") ? "Falta correr supabase/pagos_resumen_e_ingresos.sql" : error.message);
+    return data as IngresoExtra;
+  },
+  update: async (id: number, body: Partial<IngresoExtraCreate>) => {
+    const { error } = await supabase.from("ingresos_extra").update(body).eq("id", id);
+    if (error) throw new Error(error.message);
+  },
+  delete: async (id: number) => {
+    const { error } = await supabase.from("ingresos_extra").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+  },
+  /** Lo marca cobrado y reparte a metas: cada depósito cuenta como ahorro, así el ingreso no infla el disponible. */
+  cobrar: async (e: IngresoExtra, fecha: string, reparto: { meta_id: number; monto: number }[]) => {
+    for (const r of reparto) if (r.monto > 0) await metasApi.depositar(r.meta_id, r.monto, fecha);
+    const { error } = await supabase.from("ingresos_extra").update({ cobrado: true, fecha_cobro: fecha }).eq("id", e.id);
+    if (error) throw new Error(error.message);
+  },
+  /** Deshace «cobrado» (no revierte los depósitos: borralos en Reservas si hace falta). */
+  descobrar: async (id: number) => {
+    const { error } = await supabase.from("ingresos_extra").update({ cobrado: false, fecha_cobro: null }).eq("id", id);
+    if (error) throw new Error(error.message);
+  },
+};
+
 // ─── Tarjetas ─────────────────────────────────────────────────────────────────
 
 export const tarjetasApi = {
@@ -700,13 +794,15 @@ export const historialApi = {
   get: async (meses: number): Promise<ResumenMes[]> => {
     const [current, rateMap] = await Promise.all([getDolarRate(), cotizacionesApi.getMap()]);
     const rateFor = makeRateFor(rateMap, current);
-    const [fijRes, ingRes, menRes, cuoRes, pauRes, ahorros] = await Promise.all([
+    const [fijRes, ingRes, menRes, cuoRes, pauRes, ahorros, pagos, extras] = await Promise.all([
       supabase.from("gastos_fijos").select("*"),
       supabase.from("ingresos").select("id, mes, anio, sueldo, otros"),
-      supabase.from("gastos_mensuales").select("id, mes, anio, nombre, monto, categoria, moneda, nota"),
+      supabase.from("gastos_mensuales").select("id, mes, anio, nombre, monto, categoria, moneda, nota, tarjeta_id"),
       supabase.from("cuotas").select("id, nombre, monto_cuota, cuota_actual, total_cuotas, mes_inicio, anio_inicio, activa, moneda, tarjeta_id, categoria").eq("activa", 1),
       supabase.from("cuotas_pausadas").select("cuota_id, mes, anio"),
       ahorroPorMes(rateFor),
+      pagosResumenApi.all(),
+      ingresosExtraApi.all(),
     ]);
     return calcularHistorial(
       meses,
@@ -717,6 +813,7 @@ export const historialApi = {
       ok(pauRes.data, pauRes.error, []),
       rateFor,
       ahorros,
+      { pagos, ingresosExtra: extras },
     );
   },
 };
@@ -937,6 +1034,20 @@ async function ahorroPorMes(rateFor: (anio: number, mes: number) => number): Pro
   return out;
 }
 
+/** Depósitos reales por meta, en la moneda de la meta, agrupados por mes de cobro ("anio-mes"). Los retiros son negativos. */
+export async function depositosPorMeta(): Promise<Map<number, Map<string, number>>> {
+  const { data, error } = await supabase.from("depositos_ahorro").select("meta_id, monto, fecha");
+  const out = new Map<number, Map<string, number>>();
+  if (error) return out;
+  for (const d of (data ?? []) as { meta_id: number; monto: number; fecha: string }[]) {
+    const { anio, mes } = cicloDe(parseISO(d.fecha));
+    const m = out.get(d.meta_id) ?? new Map<string, number>();
+    m.set(`${anio}-${mes}`, (m.get(`${anio}-${mes}`) ?? 0) + d.monto);
+    out.set(d.meta_id, m);
+  }
+  return out;
+}
+
 // ─── Posiciones (cartera de cada meta) ────────────────────────────────────────
 
 const POS_COLS = "id, meta_id, tipo, ticker, nombre, cantidad, precio_compra, moneda";
@@ -1020,16 +1131,31 @@ export const planApi = {
   },
   // Todo lo que necesita la proyección en una sola carga.
   datos: async () => {
-    const [ing, fij, cuo, gas, sob, dolar] = await Promise.all([
+    const [ing, fij, cuo, gas, sob, dolar, metas, reales, pagos, extras] = await Promise.all([
       supabase.from("ingresos").select("*"),
       supabase.from("gastos_fijos").select("*"),
       supabase.from("cuotas").select(CUOTA_COLS).eq("activa", 1),
-      supabase.from("gastos_mensuales").select("mes, anio, monto, moneda"),
+      supabase.from("gastos_mensuales").select("mes, anio, monto, moneda, tarjeta_id"),
       sobresApi.list(),
       getDolarRate(),
+      metasApi.list(),
+      depositosPorMeta(),
+      pagosResumenApi.all(),
+      ingresosExtraApi.all(),
     ]);
+    const pagosMes = new Map<string, number>();
+    for (const p of pagos) {
+      const k = `${p.anio}-${p.mes}`;
+      pagosMes.set(k, (pagosMes.get(k) ?? 0) + p.total_ars + (p.usd_origen === "compra" ? p.usd * (p.tc_compra || dolar) : 0));
+    }
+    const extrasIng = new Map<string, number>();
+    for (const e of extras) {
+      const k = `${e.anio}-${e.mes}`;
+      extrasIng.set(k, (extrasIng.get(k) ?? 0) + (e.moneda === "USD" ? e.monto * dolar : e.monto));
+    }
     const gastosReales = new Map<string, number>();
-    for (const g of (gas.data ?? []) as { mes: number; anio: number; monto: number; moneda: string }[]) {
+    for (const g of (gas.data ?? []) as { mes: number; anio: number; monto: number; moneda: string; tarjeta_id?: number | null }[]) {
+      if (g.moneda === "USD" && g.tarjeta_id) continue; // USD de tarjeta: se paga con dólares propios
       const k = `${g.anio}-${g.mes}`;
       gastosReales.set(k, (gastosReales.get(k) ?? 0) + (g.moneda === "USD" ? g.monto * dolar : g.monto));
     }
@@ -1037,7 +1163,7 @@ export const planApi = {
       ingresos: ok(ing.data, ing.error, []) as Ingresos[],
       fijos: ok(fij.data, fij.error, []) as GastoFijo[],
       cuotas: ok(cuo.data, cuo.error, []) as Cuota[],
-      gastosReales, dolar,
+      gastosReales, dolar, metas, reales, pagosMes, extrasIng,
       variableBase: sob.reduce((s, x) => s + (x.moneda === "USD" ? x.monto * dolar : x.monto), 0),
     };
   },

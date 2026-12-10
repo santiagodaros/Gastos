@@ -224,6 +224,7 @@ export default function ImportResumen({ anio, mes, onClose, onApplied }: Props) 
         {con.lectura && (con.lectura.ok
           ? <div className="gx-mute" style={{ marginTop: 6 }}>✓ Lectura completa: leí {ars(con.lectura.leidoArs)}, igual al «Total consumos» impreso.</div>
           : <div className="gx-note amber" style={{ marginTop: 6 }}>No pude leer todo el PDF: leí {ars(con.lectura.leidoArs)} y el resumen imprime {ars(con.lectura.impresoArs)}. Puede faltar alguna línea; revisá a mano.</div>)}
+        {con.percepcionUsd > 0 && <div className="gx-mute" style={{ marginTop: 6 }}>Percepción 30% por consumos en USD: {ars(con.percepcionUsd)}. <b>No se paga</b> si los dólares los pagás con dólares propios, por eso no está en el total en pesos.</div>}
         {con.ajusteSaldo !== null && Math.abs(con.ajusteSaldo) >= 0.5 && <div className="gx-mute" style={{ marginTop: 6 }}>El «Total a pagar» del banco difiere en {ars(con.ajusteSaldo)} de consumos + cargos: es saldo/pagos del resumen anterior, no entra en la comparación.</div>}
         {con.futuras.some((f) => f.banco > f.app + 1) && (
           <details className="gx-help" style={{ marginTop: 8 }}>
