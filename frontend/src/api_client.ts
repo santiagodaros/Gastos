@@ -73,6 +73,9 @@ export interface GastoFijo {
   nota?: string | null;
   /** Tarjeta con la que se paga (null/ausente = sale de cuenta). Requiere supabase/fijos_tarjeta.sql. */
   tarjeta_id?: number | null;
+  /** Día del mes en que se cobra y fin de prueba gratis (requiere supabase/prevision.sql). */
+  dia_pago?: number | null;
+  fin_prueba?: string | null;
 }
 export type GastoFijoCreate = Omit<GastoFijo, "id" | "grupo_id">;
 

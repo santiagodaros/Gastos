@@ -83,6 +83,7 @@ export default function Simulador({ datos, cfg }: { datos: Datos; cfg: PlanConfi
             {n > 1 ? `${n} cuotas de ${ars(cuotaMensual)}` : `Un pago de ${ars(cuotaMensual)}`}
             {veredicto === "justo" && <> · en {noPuedeMeta.length} {noPuedeMeta.length === 1 ? "mes" : "meses"} no llegás al {cfg.metaAhorro}% (primero: <b style={{ textTransform: "capitalize" }}>{lbl(noPuedeMeta[0].m)}</b>)</>}
             {veredicto === "no" && <> · primer mes en rojo: <b style={{ textTransform: "capitalize" }}>{lbl(negativos[0].m)}</b></>}
+            {afectados.length > 0 && <div style={{ marginTop: 6 }}>Con esta compra tu libre de <b style={{ textTransform: "capitalize" }}>{lbl(afectados[0].m)}</b>{afectados.length > 1 && <> a <b style={{ textTransform: "capitalize" }}>{lbl(afectados[afectados.length - 1].m)}</b></>} baja {afectados.length > 1 ? "entre" : "a"} {afectados.length > 1 ? <>{ars(Math.min(...afectados.map((x) => x.m.libre)))} y {ars(Math.max(...afectados.map((x) => x.m.libre)))} por mes</> : ars(afectados[0].m.libre)} (antes {afectados.length > 1 ? <>{ars(Math.min(...afectados.map((x) => x.b.libre)))}–{ars(Math.max(...afectados.map((x) => x.b.libre)))}</> : ars(afectados[0].b.libre)}).</div>}
             {peor && veredicto === "ok" && <> · el mes más ajustado queda con <b>{ars(peor.m.libre)}</b> libres (<span style={{ textTransform: "capitalize" }}>{lbl(peor.m)}</span>)</>}
           </div>
         </div>)}

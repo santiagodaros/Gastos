@@ -71,7 +71,7 @@ export default function Fijos() {
 
   function openEdit(item: GastoFijo) {
     // mes/anio = currently viewed month, so the change applies "from here forward"
-    setForm({ nombre: item.nombre, monto: item.monto, activo: item.activo, moneda: item.moneda, mes, anio, categoria: item.categoria || "Sin categoría", nota: item.nota ?? null, ...(item.tarjeta_id !== undefined ? { tarjeta_id: item.tarjeta_id } : {}) });
+    setForm({ nombre: item.nombre, monto: item.monto, activo: item.activo, moneda: item.moneda, mes, anio, categoria: item.categoria || "Sin categoría", nota: item.nota ?? null, ...(item.dia_pago !== undefined ? { dia_pago: item.dia_pago } : {}), ...(item.fin_prueba !== undefined ? { fin_prueba: item.fin_prueba } : {}), ...(item.tarjeta_id !== undefined ? { tarjeta_id: item.tarjeta_id } : {}) });
     setEditItem(item);
     setAlcance("adelante");
     setModal("edit");
@@ -258,6 +258,16 @@ export default function Fijos() {
                 <option value="">Cuenta / débito / efectivo</option>
                 {tarjetas.filter((t) => t.activa !== 0).map((t) => <option key={t.id} value={t.id}>{t.nombre} ···{t.ultimos_4}</option>)}
               </select>
+            </div>
+            <div className="form__row">
+              <div className="form__field">
+                <label className="form__label">Día de cobro <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0 }}>(opcional)</span></label>
+                <input className="form__input" type="number" min={1} max={31} value={form.dia_pago ?? ""} onChange={(e) => setForm({ ...form, dia_pago: e.target.value ? Math.min(31, Math.max(1, parseInt(e.target.value))) : null })} placeholder="Ej: 10" />
+              </div>
+              <div className="form__field">
+                <label className="form__label">Fin de prueba gratis <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0 }}>(opcional)</span></label>
+                <input className="form__input" type="date" value={form.fin_prueba ?? ""} onChange={(e) => setForm({ ...form, fin_prueba: e.target.value || null })} />
+              </div>
             </div>
             <div className="form__field">
               <label className="form__label">Nota <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0 }}>(opcional)</span></label>
