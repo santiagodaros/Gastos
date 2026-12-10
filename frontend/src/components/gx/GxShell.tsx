@@ -17,9 +17,10 @@ import IngresosExtraSheet from "./IngresosExtraSheet";
 import ImportResumen from "../ImportResumen";
 import ThemeSwitch from "./ThemeSwitch";
 import { useGx } from "./useGx";
+import Sobres from "../../views/Sobres/Sobres";
 import "../../styles/gx.css";
 
-type GxView = "hoy" | "movs" | "plan" | "ahorro" | "cierre" | "subs" | Exclude<ViewId, "dashboard" | "metas">;
+type GxView = "hoy" | "movs" | "plan" | "ahorro" | "cierre" | "subs" | "sobres" | Exclude<ViewId, "dashboard" | "metas">;
 type Sub = { id: string; label: string; view?: GxView; plan?: PlanSub; ahorro?: AhorroSub };
 type Item = { id: GxView; label: string; Ico: LucideIcon };
 type Section = { id: string; label: string; Ico: LucideIcon; views: GxView[]; subs: Sub[]; desk?: boolean };
@@ -42,9 +43,9 @@ const SECTIONS: Section[] = [
     { id: "movs", label: "Todos", view: "movs" }, { id: "gastos", label: "Gastos mensuales", view: "gastos" },
     { id: "fijos", label: "Gastos fijos", view: "fijos" }, { id: "cuotas", label: "Cuotas", view: "cuotas" },
     { id: "historial", label: "Historial", view: "historial" }] },
-  { id: "plan", label: "Plan", Ico: ChartNoAxesCombined, views: ["plan", "cierre", "subs", "sueldos"], subs: [
+  { id: "plan", label: "Plan", Ico: ChartNoAxesCombined, views: ["plan", "cierre", "subs", "sueldos", "sobres"], subs: [
     { id: "proy", label: "Proyección", view: "plan", plan: "proy" }, { id: "metas", label: "Proyección metas", view: "plan", plan: "metas" }, { id: "aportes", label: "Aportes", view: "plan", plan: "aportes" }, { id: "sim", label: "¿Puedo comprar?", view: "plan", plan: "sim" },
-    { id: "cierre", label: "Cierre del mes", view: "cierre" }, { id: "subs", label: "Suscripciones USD", view: "subs" },
+    { id: "sobres", label: "Sobres", view: "sobres" }, { id: "cierre", label: "Cierre del mes", view: "cierre" }, { id: "subs", label: "Suscripciones USD", view: "subs" },
     { id: "sueldos", label: "Sueldos", view: "sueldos" }] },
   { id: "ahorro", label: "Ahorro", Ico: PiggyBank, views: ["ahorro"], subs: [
     { id: "metas", label: "Metas", view: "ahorro", ahorro: "metas" }, { id: "reservas", label: "Reservas (FCI)", view: "ahorro", ahorro: "reservas" }] },
@@ -53,6 +54,7 @@ const SECTIONS: Section[] = [
 ];
 const MORE: Item[] = [
   { id: "cierre", label: "Cierre del mes", Ico: ClipboardCheck },
+  { id: "sobres", label: "Sobres", Ico: Wallet },
   { id: "subs", label: "Suscripciones USD", Ico: Globe },
   { id: "gastos", label: "Gastos mensuales", Ico: Wallet },
   { id: "fijos", label: "Gastos fijos", Ico: CalendarClock },
@@ -134,9 +136,10 @@ function Inner({ renderLegacy }: Props) {
         <button className="gx-more-item" onClick={signOut} style={{ marginTop: 10 }}><span className="gx-mi"><LogOut size={20} strokeWidth={1.75} /></span><span className="gx-grow">Cerrar sesión</span></button>
       </div>
     </>);
-  else if (view === "hoy") body = <Hoy gx={gx} onVerMovs={() => pick("movs")} onImportar={() => setImportando(true)} onResumenPagado={() => setPagando(true)} onIngresosExtra={() => setExtras(true)} />;
+  else if (view === "hoy") body = <Hoy gx={gx} onVerMovs={() => pick("movs")} onImportar={() => setImportando(true)} onResumenPagado={() => setPagando(true)} onIngresosExtra={() => setExtras(true)} onSobres={() => pick("sobres")} />;
   else if (view === "movs") body = <Movimientos gx={gx} onImportar={() => setImportando(true)} onResumenPagado={() => setPagando(true)} />;
   else if (view === "plan") body = <Plan sub={planSub} onSub={setPlanSub} />;
+  else if (view === "sobres") body = <>{backChip}<Sobres gx={gx} /></>;
   else if (view === "cierre") body = <>{backChip}<Cierre gx={gx} /></>;
   else if (view === "subs") body = <>{backChip}<Suscripciones /></>;
   else if (view === "ahorro") body = <Ahorro sub={ahorroSub} onSub={setAhorroSub} renderMetas={() => renderLegacy("metas")} />;

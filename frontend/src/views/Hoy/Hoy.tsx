@@ -7,11 +7,13 @@ import { useState } from "react";
 import { ars, arsC, fechaCorta, numAR, usdC } from "../../components/gx/format";
 import type { GxData } from "../../components/gx/useGx";
 import type { Tarjeta } from "../../api_client";
+import { useSobres } from "../../components/gx/useSobres";
 
-export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngresosExtra }: { gx: GxData; onVerMovs: () => void; onImportar: () => void; onResumenPagado: () => void; onIngresosExtra: () => void }) {
+export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngresosExtra, onSobres }: { gx: GxData; onVerMovs: () => void; onImportar: () => void; onResumenPagado: () => void; onIngresosExtra: () => void; onSobres: () => void }) {
   const { anio, mes, prev, next, isCurrent } = usePeriod();
   const [saldoTxt, setSaldoTxt] = useState(() => { try { return localStorage.getItem("gx-saldo-real") ?? ""; } catch { return ""; } });
-  const { resumen: r, gastos, sobres, tarjetas, cuotas, loading, error } = gx;
+  const { resumen: r, gastos, tarjetas, cuotas, loading, error } = gx;
+  const sob = useSobres(gx, anio, mes);
   if (error) return <div className="gx-card">No se pudo cargar: {error}</div>;
   if (!r) return <div className="gx-empty">{loading ? "Cargando…" : "Sin datos"}</div>;
 
@@ -26,7 +28,6 @@ export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngr
   const porDia = isCurrent && quedan > 0 ? Math.max(0, disponible) / quedan : 0;
 
   const usd = (x: { monto: number; moneda: string }) => (x.moneda === "USD" ? x.monto * r.dolar_rate : x.monto);
-  const gastadoSobre = (cat: string) => gastos.filter((g) => g.categoria === cat).reduce((s, g) => s + usd(g), 0);
 
   // Resumen de cada tarjeta que se paga en este mes de cobro
   const porTarjeta = tarjetas.filter((t) => t.activa).map((t) => {
@@ -97,6 +98,10 @@ export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngr
         <div className="gx-row" style={{ padding: "8px 0", borderTop: "1px solid var(--g-line)" }}>
           <b className="gx-grow">Te queda</b><b className="gx-num" style={{ color: disponible < 0 ? "var(--g-rose)" : undefined }}>{arsC(disponible)}</b></div>
         {r.usd_propios > 0 && <div className="gx-mute">Pagado con dólares propios este mes: {usdC(r.usd_propios)} (consumos USD de tarjeta y suscripciones; no restan pesos).</div>}
+        {sob.est.length > 0 && <>
+          <div className="gx-row" style={{ padding: "5px 0", opacity: 0.85 }}><span className="gx-grow">Reservado en sobres<small className="gx-mute" style={{ display: "block" }}>lo que falta gastar hasta el tope; no cambia «Te queda»</small></span><span className="gx-num">−{arsC(sob.reserva)}</span></div>
+          <div className="gx-row" style={{ padding: "5px 0" }}><b className="gx-grow">Libre después de reservar</b><b className="gx-num" style={{ color: disponible - sob.reserva < 0 ? "var(--g-rose)" : undefined }}>{arsC(disponible - sob.reserva)}</b></div>
+          <div className="gx-mute" style={{ fontSize: 12 }}>Al ritmo actual de gasto reservarías {arsC(sob.alRitmo)} en vez del tope.</div></>}
         <label className="gx-lbl">Controlá contra tu plata real</label>
         <div className="gx-row">
           <input className="gx-field" style={{ margin: "4px 0" }} inputMode="decimal" placeholder="Plata líquida hoy en cuentas (sin inversiones)" value={saldoTxt}
@@ -113,21 +118,18 @@ export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngr
       {isCurrent && <div id="hoy-cobro"><RepartoCobro /></div>}
 
       <div className="gx-cols">
-      {sobres.length > 0 && (
+      {sob.est.length > 0 && (
         <div className="gx-card" id="hoy-sobres">
-          <h2>Sobres</h2>
-          {sobres.map((s) => {
-            const g = gastadoSobre(s.categoria); const p = s.monto ? (g / s.monto) * 100 : 0;
-            return (
-              <div className="gx-sobre" key={s.id}>
-                <div className="gx-row"><b className="gx-grow">{s.nombre}</b>
-                  <span className="gx-num">{ars(g)}</span><span className="gx-mute">/ {ars(s.monto)}</span></div>
-                <div className={`gx-bar ${p > 100 ? "bad" : p > 80 ? "warn" : ""}`} style={{ marginTop: 8 }}>
-                  <i style={{ width: `${Math.min(100, p)}%` }} /></div>
-                <div className="gx-mute" style={{ marginTop: 4 }}>
-                  {s.monto - g >= 0 ? `Quedan ${ars(s.monto - g)}` : `Te pasaste ${ars(g - s.monto)}`}</div>
-              </div>);
-          })}
+          <div className="gx-row"><h2 className="gx-grow" style={{ margin: 0 }}>Sobres</h2><button className="gx-tag" onClick={onSobres}>Ver detalle</button></div>
+          {sob.est.map((e) => (
+            <div className="gx-sobre" key={e.sobre.id}>
+              <div className="gx-row"><b className="gx-grow">{e.sobre.nombre}</b>
+                <span className="gx-num">{ars(e.gastado)}</span><span className="gx-mute">/ {ars(e.topeEfectivo)}</span></div>
+              <div className={`gx-bar ${e.estado === "bad" ? "bad" : e.estado === "warn" ? "warn" : ""}`} style={{ marginTop: 8 }}>
+                <i style={{ width: `${Math.min(100, e.pct)}%` }} /></div>
+              <div className="gx-mute" style={{ marginTop: 4 }}>
+                {e.restante >= 0 ? `Quedan ${ars(e.restante)}` : `Te pasaste ${ars(-e.restante)}`}{isCurrent && e.ritmo === "adelantado" ? " · vas adelantado" : ""}</div>
+            </div>))}
         </div>
       )}
 
