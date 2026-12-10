@@ -24,7 +24,7 @@ type Sub = { id: string; label: string; view?: GxView; plan?: PlanSub; ahorro?: 
 type Item = { id: GxView; label: string; Ico: LucideIcon };
 type Section = { id: string; label: string; Ico: LucideIcon; views: GxView[]; subs: Sub[]; desk?: boolean };
 
-export type PlanSub = "proy" | "sim";
+export type PlanSub = "proy" | "metas" | "aportes" | "sim";
 export type AhorroSub = "metas" | "reservas";
 
 const HOY_SUBS: Sub[] = [
@@ -43,7 +43,7 @@ const SECTIONS: Section[] = [
     { id: "fijos", label: "Gastos fijos", view: "fijos" }, { id: "cuotas", label: "Cuotas", view: "cuotas" },
     { id: "historial", label: "Historial", view: "historial" }] },
   { id: "plan", label: "Plan", Ico: ChartNoAxesCombined, views: ["plan", "cierre", "subs", "sueldos"], subs: [
-    { id: "proy", label: "Proyección", view: "plan", plan: "proy" }, { id: "sim", label: "¿Puedo comprar?", view: "plan", plan: "sim" },
+    { id: "proy", label: "Proyección", view: "plan", plan: "proy" }, { id: "metas", label: "Proyección metas", view: "plan", plan: "metas" }, { id: "aportes", label: "Aportes", view: "plan", plan: "aportes" }, { id: "sim", label: "¿Puedo comprar?", view: "plan", plan: "sim" },
     { id: "cierre", label: "Cierre del mes", view: "cierre" }, { id: "subs", label: "Suscripciones USD", view: "subs" },
     { id: "sueldos", label: "Sueldos", view: "sueldos" }] },
   { id: "ahorro", label: "Ahorro", Ico: PiggyBank, views: ["ahorro"], subs: [

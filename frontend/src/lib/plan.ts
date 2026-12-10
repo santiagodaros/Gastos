@@ -13,7 +13,21 @@ export interface PlanConfig {
   aportes: PlanItem[];                       // ahorro planificado (reservas incluidas)
   reservas?: ReservasCfg;                    // reservas que viven dentro de un mismo FCI
   usd?: UsdCfg;                              // suscripciones en dólares: caja y pagos anuales
+  metasPlan?: Record<string, MetaPlanCfg>;   // plan de aportes y retiros por meta (clave = id de la meta)
+  tcUsd?: number;                            // tipo de cambio de supuestos para aportes en USD (0/vacío = dólar actual)
+  aguinaldo?: { meses: number[]; pct: number }; // estimación de aguinaldo si no hay ingreso extra cargado (p. ej. jun y dic, 50%)
+  excedenteOrden?: number[];                 // quién absorbe el excedente: primero esta meta hasta completarse; después reparte en las siguientes
 }
+
+/** Un tramo de aporte: fijo (por mes), único (un mes puntual) o excedente (lo que sobre del mes, hasta completar). */
+export interface Tramo {
+  id: string; tipo: "fijo" | "unico" | "excedente"; monto: number; moneda: "ARS" | "USD";
+  desde: MesRef; hasta?: MesRef | null;
+  hastaObjetivo?: boolean;                   // corta cuando la meta llega al objetivo
+  fuente?: "libre" | "extras";               // excedente: del libre del mes o solo de lo que sobre de los ingresos extra (aguinaldo)
+}
+export interface RetiroPlan { id: string; monto: number; en: MesRef; motivo: string; fecha?: string }
+export interface MetaPlanCfg { tramos: Tramo[]; retiros: RetiroPlan[] }
 export interface RetiroReserva { id: string; metaId: number; nombre: string; monto: number; en: MesRef }
 export interface ReservasCfg { fciNombre: string; fciSaldo: number; fciFecha: string; metaIds: number[]; retiros: RetiroReserva[] }
 export const RESERVAS_VACIAS: ReservasCfg = { fciNombre: "FCI", fciSaldo: 0, fciFecha: "", metaIds: [], retiros: [] };
@@ -31,9 +45,12 @@ export interface PlanInputs {
   variableBase: number;                // presupuesto variable mensual (suma de sobres)
   cfg: PlanConfig;
   extras?: Map<string, number>;        // gastos extra simulados por "anio-mes" (ARS)
+  extrasIng?: Map<string, number>;     // ingresos extra (aguinaldo…) por "anio-mes" (ARS)
+  pagosMes?: Map<string, number>;      // resúmenes pagados por total, por "anio-mes" (ARS)
+  sinAportes?: boolean;                // ignora cfg.aportes (los aportes los calcula el plan por meta)
 }
 export interface PlanMes {
-  anio: number; mes: number; ingresos: number; ingresoReal: boolean;
+  anio: number; mes: number; ingresos: number; ingresoReal: boolean; extrasIng: number;
   fijos: number; cuotas: number; variables: number; eventos: number; gastos: number;
   aportes: number; libre: number; tasaAhorro: number; faltaMeta: number; acumulado: number;
 }
@@ -58,6 +75,11 @@ export function proyectarPlan(p: PlanInputs): PlanMes[] {
       if (aj) baseSueldo *= 1 + aj.pct / 100;
       ing = baseSueldo;
     }
+    // ingresos extra: los cargados (aguinaldo cobrado o a cobrar) o, si no hay, la estimación de supuestos
+    const key = `${m.anio}-${m.mes}`;
+    let extraIng = p.extrasIng?.get(key) ?? 0;
+    if (!p.extrasIng?.has(key) && cfg.aguinaldo?.meses.includes(m.mes)) extraIng = baseSueldo * (cfg.aguinaldo.pct / 100);
+    ing += extraIng;
     const f = Math.pow(1 + cfg.inflacion / 100, k);
     const fijos = getActiveFijosForMonth(p.fijos, m.anio, m.mes).filter((x) => !esUsdPropio(x))
       .reduce((s, x) => s + (x.moneda === "USD" ? pesificar(x.monto, x.moneda, p.dolar) : x.monto * f), 0);
@@ -65,12 +87,13 @@ export function proyectarPlan(p: PlanInputs): PlanMes[] {
     const variables = Math.max(p.variableBase * f, p.gastosReales.get(`${m.anio}-${m.mes}`) ?? 0);
     const usd = (it: PlanItem) => (it.moneda === "USD" ? it.monto * p.dolar : it.monto);
     const eventos = cfg.eventos.filter((e) => activo(e, m)).reduce((s, e) => s + usd(e), 0);
-    const aportes = cfg.aportes.filter((a) => activo(a, m)).reduce((s, a) => s + usd(a), 0);
+    const aportes = p.sinAportes ? 0 : cfg.aportes.filter((a) => activo(a, m)).reduce((s, a) => s + usd(a), 0);
     const extra = p.extras?.get(`${m.anio}-${m.mes}`) ?? 0;
-    const gastos = fijos + cuotas + variables + eventos + extra;
+    const pagos = p.pagosMes?.get(key) ?? 0;
+    const gastos = fijos + cuotas + variables + eventos + extra + pagos;
     const libre = ing - gastos - aportes;
     acum += libre;
-    out.push({ ...m, ingresos: ing, ingresoReal: !!row, fijos, cuotas, variables, eventos, gastos, aportes, libre,
+    out.push({ ...m, ingresos: ing, ingresoReal: !!row, extrasIng: extraIng, fijos, cuotas, variables, eventos, gastos, aportes, libre,
       // tasa de ahorro = solo lo apartado (reservas, fondo de emergencia, etc.); el sobrante no cuenta hasta asignarlo
       tasaAhorro: ing > 0 ? (aportes / ing) * 100 : 0,
       // cuánto falta apartar este mes para llegar a la meta

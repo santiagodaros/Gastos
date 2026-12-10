@@ -6,6 +6,9 @@ import { CONFIG_VACIA, proyectarPlan, sugerirFondo, type PlanConfig, type PlanIt
 import { ars, arsK } from "../../components/gx/format";
 import { useToast } from "../../components/Toast";
 import Simulador from "./Simulador";
+import AportesMetas from "./AportesMetas";
+import ProyeccionMetas from "./ProyeccionMetas";
+import { proyectarMetas } from "../../lib/metasPlan";
 
 type Datos = Awaited<ReturnType<typeof planApi.datos>>;
 const mesLbl = (m: { anio: number; mes: number }) => `${nombreMes(m.mes).slice(0, 3)} ${String(m.anio).slice(2)}`;
@@ -31,8 +34,20 @@ export default function Plan({ sub, onSub }: { sub: PlanSub; onSub: (s: PlanSub)
   const meses = useMemo(() => {
     if (!datos) return [];
     return proyectarPlan({ inicio: cicloDe(new Date()), meses: horizonte, dolar: datos.dolar, ingresos: datos.ingresos,
-      fijos: datos.fijos, cuotas: datos.cuotas, gastosReales: datos.gastosReales, variableBase: datos.variableBase, cfg });
+      fijos: datos.fijos, cuotas: datos.cuotas, gastosReales: datos.gastosReales, variableBase: datos.variableBase, cfg, extrasIng: datos.extrasIng, pagosMes: datos.pagosMes });
   }, [datos, cfg, horizonte]);
+
+  const base = useMemo(() => {
+    if (!datos) return [];
+    return proyectarPlan({ inicio: cicloDe(new Date()), meses: horizonte, dolar: datos.dolar, ingresos: datos.ingresos, fijos: datos.fijos, cuotas: datos.cuotas,
+      gastosReales: datos.gastosReales, variableBase: datos.variableBase, cfg, sinAportes: true, extrasIng: datos.extrasIng, pagosMes: datos.pagosMes });
+  }, [datos, cfg, horizonte]);
+  const resMetas = useMemo(() => {
+    if (!datos) return { meses: [], metas: [] };
+    const hoyISO = new Date().toISOString().slice(0, 10);
+    return proyectarMetas({ base, metas: datos.metas, cfg, tc: cfg.tcUsd || datos.dolar, reales: datos.reales, hoyISO });
+  }, [datos, base, cfg]);
+  const nombres = useMemo(() => new Map((datos?.metas ?? []).map((m) => [m.id, m.nombre] as [number, string])), [datos]);
 
   const sug = useMemo(() => (fondo && meses.length ? sugerirFondo(meses, fondo.acumulado, fondo.objetivo) : null), [fondo, meses]);
 
@@ -57,14 +72,18 @@ export default function Plan({ sub, onSub }: { sub: PlanSub; onSub: (s: PlanSub)
   return (
     <>
       <div className="gx-top"><h1>Plan</h1>
-        <span className="gx-pill" style={{ display: sub === "sim" ? "none" : undefined }}><button className={horizonte === 6 ? "on" : ""} onClick={() => setHorizonte(6)} style={horizonte === 6 ? { background: "var(--g-teal)", color: "#fff", width: "auto", padding: "0 10px", borderRadius: 99 } : { width: "auto", padding: "0 10px", borderRadius: 99 }}>6 meses</button>
+        <span className="gx-pill" style={{ display: sub === "sim" || sub === "aportes" ? "none" : undefined }}><button className={horizonte === 6 ? "on" : ""} onClick={() => setHorizonte(6)} style={horizonte === 6 ? { background: "var(--g-teal)", color: "#fff", width: "auto", padding: "0 10px", borderRadius: 99 } : { width: "auto", padding: "0 10px", borderRadius: 99 }}>6 meses</button>
           <button onClick={() => setHorizonte(12)} style={horizonte === 12 ? { background: "var(--g-teal)", color: "#fff", width: "auto", padding: "0 10px", borderRadius: 99 } : { width: "auto", padding: "0 10px", borderRadius: 99 }}>12 meses</button></span></div>
 
       <div className="gx-chips gx-only-mob">
         <button className={`gx-chip ${sub === "proy" ? "on" : ""}`} onClick={() => onSub("proy")}>Proyección</button>
+        <button className={`gx-chip ${sub === "metas" ? "on" : ""}`} onClick={() => onSub("metas")}>Proyección metas</button>
+        <button className={`gx-chip ${sub === "aportes" ? "on" : ""}`} onClick={() => onSub("aportes")}>Aportes</button>
         <button className={`gx-chip ${sub === "sim" ? "on" : ""}`} onClick={() => onSub("sim")}>¿Puedo comprar?</button>
       </div>
-      {sub === "sim" ? <Simulador datos={datos} cfg={cfg} /> : (<>
+      {sub === "sim" ? <Simulador datos={datos} cfg={cfg} />
+        : sub === "aportes" ? <AportesMetas metas={datos.metas} cfg={cfg} set={set} dirty={dirty} guardar={guardar} />
+        : sub === "metas" ? <ProyeccionMetas base={base} res={resMetas} nombres={nombres} /> : (<>
       {sinIng && <div className="gx-note amber">No hay ingresos cargados para proyectar. Cargá tu sueldo en Plan → Sueldos.</div>}
 
       <div className="gx-cols gx-sum">

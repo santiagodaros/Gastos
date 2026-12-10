@@ -1034,6 +1034,20 @@ async function ahorroPorMes(rateFor: (anio: number, mes: number) => number): Pro
   return out;
 }
 
+/** Depósitos reales por meta, en la moneda de la meta, agrupados por mes de cobro ("anio-mes"). Los retiros son negativos. */
+export async function depositosPorMeta(): Promise<Map<number, Map<string, number>>> {
+  const { data, error } = await supabase.from("depositos_ahorro").select("meta_id, monto, fecha");
+  const out = new Map<number, Map<string, number>>();
+  if (error) return out;
+  for (const d of (data ?? []) as { meta_id: number; monto: number; fecha: string }[]) {
+    const { anio, mes } = cicloDe(parseISO(d.fecha));
+    const m = out.get(d.meta_id) ?? new Map<string, number>();
+    m.set(`${anio}-${mes}`, (m.get(`${anio}-${mes}`) ?? 0) + d.monto);
+    out.set(d.meta_id, m);
+  }
+  return out;
+}
+
 // ─── Posiciones (cartera de cada meta) ────────────────────────────────────────
 
 const POS_COLS = "id, meta_id, tipo, ticker, nombre, cantidad, precio_compra, moneda";
@@ -1117,14 +1131,28 @@ export const planApi = {
   },
   // Todo lo que necesita la proyección en una sola carga.
   datos: async () => {
-    const [ing, fij, cuo, gas, sob, dolar] = await Promise.all([
+    const [ing, fij, cuo, gas, sob, dolar, metas, reales, pagos, extras] = await Promise.all([
       supabase.from("ingresos").select("*"),
       supabase.from("gastos_fijos").select("*"),
       supabase.from("cuotas").select(CUOTA_COLS).eq("activa", 1),
       supabase.from("gastos_mensuales").select("mes, anio, monto, moneda, tarjeta_id"),
       sobresApi.list(),
       getDolarRate(),
+      metasApi.list(),
+      depositosPorMeta(),
+      pagosResumenApi.all(),
+      ingresosExtraApi.all(),
     ]);
+    const pagosMes = new Map<string, number>();
+    for (const p of pagos) {
+      const k = `${p.anio}-${p.mes}`;
+      pagosMes.set(k, (pagosMes.get(k) ?? 0) + p.total_ars + (p.usd_origen === "compra" ? p.usd * (p.tc_compra || dolar) : 0));
+    }
+    const extrasIng = new Map<string, number>();
+    for (const e of extras) {
+      const k = `${e.anio}-${e.mes}`;
+      extrasIng.set(k, (extrasIng.get(k) ?? 0) + (e.moneda === "USD" ? e.monto * dolar : e.monto));
+    }
     const gastosReales = new Map<string, number>();
     for (const g of (gas.data ?? []) as { mes: number; anio: number; monto: number; moneda: string; tarjeta_id?: number | null }[]) {
       if (g.moneda === "USD" && g.tarjeta_id) continue; // USD de tarjeta: se paga con dólares propios
@@ -1135,7 +1163,7 @@ export const planApi = {
       ingresos: ok(ing.data, ing.error, []) as Ingresos[],
       fijos: ok(fij.data, fij.error, []) as GastoFijo[],
       cuotas: ok(cuo.data, cuo.error, []) as Cuota[],
-      gastosReales, dolar,
+      gastosReales, dolar, metas, reales, pagosMes, extrasIng,
       variableBase: sob.reduce((s, x) => s + (x.moneda === "USD" ? x.monto * dolar : x.monto), 0),
     };
   },
