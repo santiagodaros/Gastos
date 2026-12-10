@@ -4,7 +4,7 @@
  */
 
 import type {
-  GastoFijo, GastoMensual, Ingresos, Cuota,
+  GastoFijo, GastoMensual, Ingresos, Cuota, PagoResumen, IngresoExtra,
   Resumen, ResumenMes, ProyeccionMes, CuotaProyectada,
 } from "../api_client";
 
@@ -13,6 +13,12 @@ import type {
 export function pesificar(monto: number, moneda: string, dolarRate: number): number {
   return moneda === "USD" ? monto * dolarRate : monto;
 }
+
+/**
+ * Consumos en dólares de una tarjeta: se pagan con dólares propios, no con los pesos del mes.
+ * (La percepción del 30% del resumen tampoco se paga: ver galiciaParser.percepcionUsd.)
+ */
+export const esUsdPropio = (x: { moneda: string; tarjeta_id?: number | null }) => x.moneda === "USD" && !!x.tarjeta_id;
 
 // ─── Dólar rate (external API) ───────────────────────────────────────────────
 
@@ -80,6 +86,8 @@ export function cuotaEnMes(c: Cuota, anio: number, mes: number): number {
 // correspondiente en vez de una sola para todo (clave para el historial).
 export type RateFor = (anio: number, mes: number) => number;
 
+export interface ExtrasMes { pagos: PagoResumen[]; ingresosExtra: IngresoExtra[] }
+
 export function calcularResumen(
   anio: number,
   mes: number,
@@ -89,33 +97,47 @@ export function calcularResumen(
   cuotas: Cuota[],
   pausadas: Set<number>,
   rateFor: RateFor,
-  ahorro = 0   // depositado en metas ese mes, en ARS: sale del balance pero no es gasto
+  ahorro = 0,   // depositado en metas ese mes, en ARS: sale del balance pero no es gasto
+  extras: ExtrasMes = { pagos: [], ingresosExtra: [] }
 ): Resumen {
   const dolarRate = rateFor(anio, mes);
   const sueldo = ingresos?.sueldo ?? 0;
   const otros  = ingresos?.otros  ?? 0;
-  const ing    = sueldo + otros;
+
+  // Ingresos extra: solo los cobrados suman; el resto queda "a cobrar".
+  const extraArs = (e: IngresoExtra) => pesificar(e.monto, e.moneda, dolarRate);
+  const extrasCobrados = extras.ingresosExtra.filter((e) => e.cobrado).reduce((a, e) => a + extraArs(e), 0);
+  const aCobrar = extras.ingresosExtra.filter((e) => !e.cobrado).reduce((a, e) => a + extraArs(e), 0);
+  const ing = sueldo + otros + extrasCobrados;
+
+  let usdPropios = 0;
+  const pesosDe = (x: { moneda: string; tarjeta_id?: number | null }, monto: number) => {
+    if (esUsdPropio(x)) { usdPropios += monto; return 0; }
+    return pesificar(monto, x.moneda, dolarRate);
+  };
 
   const fijosDelMes = getActiveFijosForMonth(allFijos, anio, mes);
-  const fij = fijosDelMes.reduce(
-    (s, f) => s + pesificar(f.monto, f.moneda, dolarRate), 0
-  );
-
-  const men = mensuales.reduce(
-    (s, g) => s + pesificar(g.monto, g.moneda, dolarRate), 0
-  );
-
+  const fij = fijosDelMes.reduce((s, f) => s + pesosDe(f, f.monto), 0);
+  const men = mensuales.reduce((s, g) => s + pesosDe(g, g.monto), 0);
   const cuo = cuotas.reduce((s, c) => {
     if (pausadas.has(c.id)) return s;
-    const m = cuotaEnMes(c, anio, mes);
-    return s + pesificar(m, c.moneda, dolarRate);
+    return s + pesosDe(c, cuotaEnMes(c, anio, mes));
   }, 0);
 
-  const total = fij + men + cuo;
+  // Resúmenes pagados cargados por total: los pesos salen de la cuenta; los dólares, según su origen.
+  const resumenes = extras.pagos.map((p) => ({
+    tarjeta_id: p.tarjeta_id, ars: p.total_ars, usd: p.usd, usd_origen: p.usd_origen, tc: p.tc_compra ?? null,
+  }));
+  const gastosRes = resumenes.reduce((s, r) => s + r.ars + (r.usd_origen === "compra" ? r.usd * (r.tc ?? dolarRate) : 0), 0);
+  usdPropios += resumenes.filter((r) => r.usd_origen === "saldo").reduce((s, r) => s + r.usd, 0);
+
+  const total = fij + men + cuo + gastosRes;
   return {
     mes, anio,
     ingresos: ing, sueldo, otros,
+    ingresos_extra_cobrados: extrasCobrados, ingresos_a_cobrar: aCobrar,
     gastos_fijos: fij, gastos_mensuales: men, cuotas: cuo,
+    gastos_resumenes: gastosRes, resumenes, usd_propios: usdPropios,
     total_gastos: total, ahorro, balance: ing - total - ahorro,
     dolar_rate: dolarRate,
   };
@@ -136,7 +158,8 @@ export function calcularHistorial(
   allCuotas: Cuota[],
   allPausadas: { cuota_id: number; mes: number; anio: number }[],
   rateFor: RateFor,
-  ahorroPorMes: Map<string, number> = new Map()   // clave "anio-mes", en ARS
+  ahorroPorMes: Map<string, number> = new Map(),   // clave "anio-mes", en ARS
+  extrasAll: ExtrasMes = { pagos: [], ingresosExtra: [] }
 ): ResumenMes[] {
   const today = new Date();
   const result: ResumenMes[] = [];
@@ -153,7 +176,10 @@ export function calcularHistorial(
       allPausadas.filter((p) => p.mes === m && p.anio === y).map((p) => p.cuota_id)
     );
 
-    const resumen = calcularResumen(y, m, ingresos, allFijos, mensuales, allCuotas, pausadas, rateFor, ahorroPorMes.get(`${y}-${m}`) ?? 0);
+    const resumen = calcularResumen(y, m, ingresos, allFijos, mensuales, allCuotas, pausadas, rateFor, ahorroPorMes.get(`${y}-${m}`) ?? 0, {
+      pagos: extrasAll.pagos.filter((p) => p.mes === m && p.anio === y),
+      ingresosExtra: extrasAll.ingresosExtra.filter((e) => e.mes === m && e.anio === y),
+    });
     result.push({ ...resumen, label: `${MONTH_LABELS[m - 1]} ${y}` });
   }
 

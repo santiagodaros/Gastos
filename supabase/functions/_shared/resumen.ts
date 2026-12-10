@@ -86,6 +86,7 @@ export async function conciliarResumen(db: any, userId: string, tarjetas: Tarjet
   const sobran = gastos.filter((g) => !usadoG.has(g.id) && (!t || g.tarjeta_id === t.id));
   if (sobran.length) { L.push(`\n🔎 En la app y no en el resumen (${sobran.length}):`); L.push(...sobran.slice(0, 8).map((g) => `• ${esc(g.nombre)} · ${fmtMonto(g.monto, g.moneda)}`)); }
   if (cargos) L.push(`\n🧮 Impuestos y cargos del resumen: ${fmtArs(cargos)} (no están cargados; se pueden sumar como un gasto)`);
+  if (parsed.percepcionUsd > 0) L.push(`\n💱 Percepción 30% por consumos en USD: ${fmtArs(parsed.percepcionUsd)}. No se paga si los dólares salen de dólares propios (no está en el total en pesos).`);
   if (!faltan.length && !faltanCuotas.length) L.push("\n🎉 No se te pasó nada.");
 
   const pend = faltan.length > 0 || faltanCuotas.length > 0 || cargos > 0;

@@ -3,12 +3,14 @@ import NotificationBell from "../../components/NotificationBell";
 import { usePeriod } from "../../lib/period";
 import { cuotaEnMes } from "../../lib/finance";
 import { diasHasta, proximoCobro, rangoCiclo, resumenDeCompra, nombreMes, sumarMes } from "../../lib/ciclo";
-import { ars, fechaCorta } from "../../components/gx/format";
+import { useState } from "react";
+import { ars, arsC, fechaCorta, numAR, usdC } from "../../components/gx/format";
 import type { GxData } from "../../components/gx/useGx";
 import type { Tarjeta } from "../../api_client";
 
-export default function Hoy({ gx, onVerMovs, onImportar }: { gx: GxData; onVerMovs: () => void; onImportar: () => void }) {
+export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngresosExtra }: { gx: GxData; onVerMovs: () => void; onImportar: () => void; onResumenPagado: () => void; onIngresosExtra: () => void }) {
   const { anio, mes, prev, next, isCurrent } = usePeriod();
+  const [saldoTxt, setSaldoTxt] = useState(() => { try { return localStorage.getItem("gx-saldo-real") ?? ""; } catch { return ""; } });
   const { resumen: r, gastos, sobres, tarjetas, cuotas, loading, error } = gx;
   if (error) return <div className="gx-card">No se pudo cargar: {error}</div>;
   if (!r) return <div className="gx-empty">{loading ? "Cargando…" : "Sin datos"}</div>;
@@ -44,6 +46,12 @@ export default function Hoy({ gx, onVerMovs, onImportar }: { gx: GxData; onVerMo
     return resumenDeCompra(compra, t.dia_cierre, t.dia_vencimiento);
   };
 
+  const fila = (t: string, v: number, color?: string, nota?: string, suave = false) => (
+    <div className="gx-row" style={{ padding: "5px 0", opacity: suave ? 0.7 : 1 }}>
+      <span className="gx-grow">{t}{nota && <small className="gx-mute" style={{ display: "block" }}>{nota}</small>}</span>
+      <span className="gx-num" style={{ color: color ?? (v < 0 ? "var(--g-ink)" : undefined) }}>{v < 0 ? "−" : ""}{arsC(Math.abs(v))}</span>
+    </div>);
+
   return (
     <>
       <div className="gx-top">
@@ -62,10 +70,44 @@ export default function Hoy({ gx, onVerMovs, onImportar }: { gx: GxData; onVerMo
             ? <>Faltan {quedan} días para cobrar ({cobro.getDate()}/{cobro.getMonth() + 1}) · {ars(porDia)} por día</>
             : <>Ciclo {desde.getDate()}/{desde.getMonth() + 1} → {hasta.getDate()}/{hasta.getMonth() + 1}</>}
         </div>
+        {r.ingresos_a_cobrar > 0 && <div className="gx-sub">+ {ars(r.ingresos_a_cobrar)} a cobrar (no incluido)</div>}
         <div className="gx-bar" style={{ marginTop: 12 }}><i style={{ width: `${pctGastado}%` }} /></div>
         <div className="gx-row gx-sub" style={{ justifyContent: "space-between" }}>
           <span>Gastos {ars(r.total_gastos)}</span><span>Ahorro {ars(r.ahorro)} ({tasaAhorro.toFixed(0)}%)</span>
         </div>
+      </div>
+
+      <div className="gx-card" id="hoy-desglose">
+        <div className="gx-row" style={{ flexWrap: "wrap" }}><h2 className="gx-grow" style={{ margin: 0, minWidth: 180 }}>Desglose de {nombreMes(mes)}</h2>
+          <button className="gx-tag" onClick={onIngresosExtra}>Ingresos extra</button>
+          <button className="gx-tag" onClick={onResumenPagado}>Resumen pagado</button></div>
+        {fila("Ingreso cobrado", r.ingresos, "var(--g-green)", `sueldo ${ars(r.sueldo)}${r.otros ? ` · otros ${ars(r.otros)}` : ""}${r.ingresos_extra_cobrados ? ` · extras ${ars(r.ingresos_extra_cobrados)}` : ""}`)}
+        {r.ingresos_a_cobrar > 0 && fila("A cobrar (no suma todavía)", r.ingresos_a_cobrar, "var(--g-mute)", "se suma cuando lo marques cobrado; si va a metas, tampoco aumenta «Te queda»", true)}
+        {r.resumenes.map((x, i) => (
+          <div key={i}>
+            {fila(`Resumen ${tarjetas.find((t) => t.id === x.tarjeta_id)?.nombre ?? "tarjeta"} · pesos`, -x.ars, undefined, "pagado por total, sin percepción 30% de USD")}
+            {x.usd > 0 && (x.usd_origen === "compra"
+              ? fila(`Resumen ${tarjetas.find((t) => t.id === x.tarjeta_id)?.nombre ?? "tarjeta"} · ${usdC(x.usd)} comprados con pesos`, -(x.usd * (x.tc ?? r.dolar_rate)), undefined, `al tipo de cambio real ${arsC(x.tc ?? r.dolar_rate)}`)
+              : <div className="gx-row gx-mute" style={{ padding: "4px 0 4px 14px" }}><span className="gx-grow">Resumen {tarjetas.find((t) => t.id === x.tarjeta_id)?.nombre ?? "tarjeta"} · {usdC(x.usd)}</span><span>dólares propios · no resta pesos</span></div>)}
+          </div>))}
+        {fila("Gastos fijos", -r.gastos_fijos)}
+        {fila("Cuotas", -r.cuotas)}
+        {fila("Gastos del mes (sobres y variables)", -r.gastos_mensuales)}
+        {fila("Ahorro / depósitos a metas", -r.ahorro, "var(--g-teal)", "depositar en una meta es ahorro; retirar devuelve la plata (el gasto se cuenta al pagar)")}
+        <div className="gx-row" style={{ padding: "8px 0", borderTop: "1px solid var(--g-line)" }}>
+          <b className="gx-grow">Te queda</b><b className="gx-num" style={{ color: disponible < 0 ? "var(--g-rose)" : undefined }}>{arsC(disponible)}</b></div>
+        {r.usd_propios > 0 && <div className="gx-mute">Pagado con dólares propios este mes: {usdC(r.usd_propios)} (consumos USD de tarjeta y suscripciones; no restan pesos).</div>}
+        <label className="gx-lbl">Controlá contra tu plata real</label>
+        <div className="gx-row">
+          <input className="gx-field" style={{ margin: "4px 0" }} inputMode="decimal" placeholder="Plata líquida hoy en cuentas (sin inversiones)" value={saldoTxt}
+            onChange={(e) => { setSaldoTxt(e.target.value); try { localStorage.setItem("gx-saldo-real", e.target.value); } catch { /* sin storage */ } }} />
+        </div>
+        {numAR(saldoTxt) > 0 && (() => {
+          const dif = Math.round((numAR(saldoTxt) - disponible) * 100) / 100;
+          return Math.abs(dif) < 1
+            ? <div className="gx-note">✅ Coincide con tu plata real.</div>
+            : <div className="gx-note amber">Diferencia de <b>{arsC(dif)}</b>: {dif < 0 ? "la app muestra más de lo que tenés (falta cargar un gasto/resumen o sobra un ingreso)." : "tenés más que lo que muestra la app (falta cargar un ingreso o sobra un gasto)."}</div>;
+        })()}
       </div>
 
       {isCurrent && <div id="hoy-cobro"><RepartoCobro /></div>}

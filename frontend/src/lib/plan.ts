@@ -1,5 +1,5 @@
 /** Proyección a N meses de cobro. Funciones puras: todo lo personal viene en `PlanConfig` (base de datos). */
-import { cuotaEnMes, getActiveFijosForMonth, pesificar } from "./finance";
+import { cuotaEnMes, esUsdPropio, getActiveFijosForMonth, pesificar } from "./finance";
 import { sumarMes, type Mes } from "./ciclo";
 import type { Cuota, GastoFijo, Ingresos } from "../api_client";
 
@@ -59,9 +59,9 @@ export function proyectarPlan(p: PlanInputs): PlanMes[] {
       ing = baseSueldo;
     }
     const f = Math.pow(1 + cfg.inflacion / 100, k);
-    const fijos = getActiveFijosForMonth(p.fijos, m.anio, m.mes)
+    const fijos = getActiveFijosForMonth(p.fijos, m.anio, m.mes).filter((x) => !esUsdPropio(x))
       .reduce((s, x) => s + (x.moneda === "USD" ? pesificar(x.monto, x.moneda, p.dolar) : x.monto * f), 0);
-    const cuotas = p.cuotas.filter((c) => c.activa).reduce((s, c) => s + pesificar(cuotaEnMes(c, m.anio, m.mes), c.moneda, p.dolar), 0);
+    const cuotas = p.cuotas.filter((c) => c.activa && !esUsdPropio(c)).reduce((s, c) => s + pesificar(cuotaEnMes(c, m.anio, m.mes), c.moneda, p.dolar), 0);
     const variables = Math.max(p.variableBase * f, p.gastosReales.get(`${m.anio}-${m.mes}`) ?? 0);
     const usd = (it: PlanItem) => (it.moneda === "USD" ? it.monto * p.dolar : it.monto);
     const eventos = cfg.eventos.filter((e) => activo(e, m)).reduce((s, e) => s + usd(e), 0);
