@@ -1084,7 +1084,8 @@ export const posicionesApi = {
 export interface Sobre {
   id: number;
   nombre: string;
-  categoria: string;      // categoría de gastos que consume el sobre
+  categoria: string;      // categoría principal del sobre
+  categorias?: string[] | null; // varias categorías agrupadas (si falta, solo `categoria`)
   monto: number;          // tope por mes de cobro
   moneda: string;
   orden: number;
@@ -1094,20 +1095,20 @@ export type SobreCreate = Omit<Sobre, "id">;
 export const sobresApi = {
   list: async (): Promise<Sobre[]> => {
     const { data, error } = await supabase
-      .from("sobres").select("id, nombre, categoria, monto, moneda, orden").order("orden").order("id");
+      .from("sobres").select("*").order("orden").order("id");
     if (error) return []; // tabla sin crear → sin sobres
     return (data ?? []) as Sobre[];
   },
   create: async (body: SobreCreate): Promise<Sobre> => {
     const { data, error } = await supabase
       .from("sobres").insert({ ...body, user_id: await uid() })
-      .select("id, nombre, categoria, monto, moneda, orden").single();
+      .select("*").single();
     return ok(data, error);
   },
   update: async (id: number, body: Partial<SobreCreate>): Promise<Sobre> => {
     const { data, error } = await supabase
       .from("sobres").update(body).eq("id", id)
-      .select("id, nombre, categoria, monto, moneda, orden").single();
+      .select("*").single();
     return ok(data, error);
   },
   delete: async (id: number) => {
@@ -1116,6 +1117,29 @@ export const sobresApi = {
     return { deleted: true };
   },
 };
+
+export interface SobreMov { id: number; anio: number; mes: number; tipo: "compensacion" | "cierre"; sobre_origen: number | null; sobre_destino: number | null; meta_id: number | null; monto: number; fecha: string; nota?: string | null }
+export const sobresMovApi = {
+  list: async (anio: number, mes: number): Promise<SobreMov[]> => {
+    const { data, error } = await supabase.from("sobres_mov").select("*").eq("anio", anio).eq("mes", mes).order("id");
+    return error ? [] : (data ?? []) as SobreMov[];
+  },
+  create: async (b: Omit<SobreMov, "id" | "fecha"> & { fecha?: string }): Promise<void> => {
+    const { error } = await supabase.from("sobres_mov").insert({ ...b, user_id: await uid() });
+    if (error) throw new Error(error.message.includes("sobres_mov") ? "Falta correr supabase/sobres_v2.sql" : error.message);
+  },
+  delete: async (id: number) => { await supabase.from("sobres_mov").delete().eq("id", id); },
+};
+
+/** Gastos por fecha de COMPRA entre dos días (+ los sin fecha de esos meses), para medir sobres sin importar cuándo se paga el resumen. */
+export async function gastosPorCompra(desdeISO: string, hastaISO: string, anioDesde: number, anioHasta: number): Promise<GastoMensual[]> {
+  const [a, b] = await Promise.all([
+    supabase.from("gastos_mensuales").select(GASTO_COLS).gte("fecha", desdeISO).lte("fecha", hastaISO),
+    supabase.from("gastos_mensuales").select(GASTO_COLS).is("fecha", null).gte("anio", anioDesde).lte("anio", anioHasta),
+  ]);
+  const todos = [...(a.error ? [] : (a.data ?? [])), ...(b.error ? [] : (b.data ?? []))] as GastoMensual[];
+  return [...new Map(todos.map((g) => [g.id, g])).values()];
+}
 
 // ─── Plan a 6/12 meses ────────────────────────────────────────────────────────
 
