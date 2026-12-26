@@ -18,7 +18,8 @@ export function pesificar(monto: number, moneda: string, dolarRate: number): num
  * Consumos en dólares de una tarjeta: se pagan con dólares propios, no con los pesos del mes.
  * (La percepción del 30% del resumen tampoco se paga: ver galiciaParser.percepcionUsd.)
  */
-export const esUsdPropio = (x: { moneda: string; tarjeta_id?: number | null }) => x.moneda === "USD" && !!x.tarjeta_id;
+/** Los USD de tarjeta se pagan comprando dólares con pesos: cuentan como pesos al tipo de cambio (reservá esa plata). */
+export const esUsdPropio = (_x: { moneda: string; tarjeta_id?: number | null }) => false;
 
 // ─── Dólar rate (external API) ───────────────────────────────────────────────
 
@@ -113,7 +114,10 @@ export function calcularResumen(
   const ing = sueldo + otros + extrasCobrados;
 
   let usdPropios = 0;
+  // Si el resumen de una tarjeta ya se cargó pagado por total, todo lo de esa tarjeta en el mes ya está adentro de ese total
+  const pagadas = new Set(extras.pagos.map((p) => p.tarjeta_id).filter((t): t is number => t != null));
   const pesosDe = (x: { moneda: string; tarjeta_id?: number | null }, monto: number) => {
+    if (x.tarjeta_id && pagadas.has(x.tarjeta_id)) return 0;
     if (esUsdPropio(x)) { usdPropios += monto; return 0; }
     return pesificar(monto, x.moneda, dolarRate);
   };
