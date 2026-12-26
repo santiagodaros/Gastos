@@ -1,10 +1,13 @@
 import { useState, useEffect, useRef } from "react";
-import { metasApi, posicionesApi, type MetaAhorro, type MetaAhorroCreate, type Posicion } from "../../api_client";
+import { metasApi, planApi, posicionesApi, type MetaAhorro, type MetaAhorroCreate, type Posicion } from "../../api_client";
 import { Card } from "../../components/Card";
 import { Modal, ConfirmModal } from "../../components/Modal";
 import { useToast } from "../../components/Toast";
 import { cotizarPosiciones } from "../../lib/market";
 import { getCotizacionDolar } from "../../lib/finance";
+import { cicloDe } from "../../lib/ciclo";
+import { proyectarPlan } from "../../lib/plan";
+import { proyectarMetas, type ResultadoMetas } from "../../lib/metasPlan";
 import { CarteraPanel, CarteraModal, fmtMoneda, type Cotizaciones } from "./Cartera";
 import "../../styles/abm.css";
 import "./Metas.css";
@@ -54,6 +57,16 @@ export default function Metas() {
   const [items, setItems]       = useState<MetaAhorro[]>([]);
   const [loading, setLoading]   = useState(true);
   const [saving, setSaving]     = useState(false);
+  // proyección que incluye los aportes planificados (no solo el rendimiento)
+  const [planRes, setPlanRes]   = useState<ResultadoMetas | null>(null);
+  useEffect(() => {
+    Promise.all([planApi.datos(), planApi.getConfig()]).then(([d, c]) => {
+      if (!Object.keys(c.metasPlan ?? {}).length) return;
+      const base = proyectarPlan({ inicio: cicloDe(new Date()), meses: 24, dolar: d.dolar, ingresos: d.ingresos, fijos: d.fijos, cuotas: d.cuotas, gastosReales: d.gastosReales,
+        variableBase: d.variableBase, cfg: c, sinAportes: true, extrasIng: d.extrasIng, pagosMes: d.pagosMes });
+      setPlanRes(proyectarMetas({ base, metas: d.metas, cfg: c, tc: c.tcUsd || d.dolar, reales: d.reales, hoyISO: new Date().toISOString().slice(0, 10) }));
+    }).catch(() => {});
+  }, []);
 
   const [posiciones, setPosiciones] = useState<Posicion[]>([]);
   const [cots, setCots]         = useState<Cotizaciones>(new Map());
@@ -301,7 +314,12 @@ export default function Metas() {
               );
             }
 
-            const { proyectado, rendimiento } = proyectar(item.acumulado, tna, meses);
+            const soloRend = proyectar(item.acumulado, tna, meses);
+            const pr = planRes?.metas.find((x) => x.metaId === item.id);
+            const ix = pr ? Math.min(meses, pr.saldos.length - 1) : 0;
+            // con plan de aportes: saldo proyectado = aportes + rendimiento − retiros; sin plan: solo rendimiento
+            const proyectado = pr ? Math.max(0, pr.saldos[ix]) : soloRend.proyectado;
+            const rendimiento = pr ? pr.rendimientos.slice(0, ix + 1).reduce((a, b) => a + b, 0) : soloRend.rendimiento;
 
             const pct          = item.objetivo > 0 ? Math.min(100, (item.acumulado / item.objetivo) * 100) : 0;
             const pctProyectado = item.objetivo > 0 ? Math.min(100, (proyectado / item.objetivo) * 100) : 0;

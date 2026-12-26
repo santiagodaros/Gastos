@@ -127,11 +127,11 @@ export function proyectarMetas(a: {
       totalRet += aArs(retM, meta.moneda);
       if (r.llegada === null && meta.objetivo > 0 && nuevo >= meta.objetivo) r.llegada = k;
     }
-    // aportes comprometidos que el libre no cubre: se atribuyen empezando por las metas de menor prioridad
+    // aportes comprometidos que el libre no cubre: se atribuyen empezando por las de menor prioridad (en la app 1 = Alta, 3 = Baja)
     const noCubre: MesMetas["noCubre"] = [];
     let deficit = Math.max(0, comprometido - Math.max(0, libreAntes));
     if (deficit > 0) {
-      for (const meta of [...metas].sort((x, y) => x.prioridad - y.prioridad)) {
+      for (const meta of [...metas].sort((x, y) => y.prioridad - x.prioridad)) {
         const planArs = aArs(ap.get(meta.id) ?? 0, meta.moneda);
         if (deficit <= 0) break; if (planArs <= 0) continue;
         const parte = Math.min(planArs, deficit); noCubre.push({ metaId: meta.id, nombre: meta.nombre, monto: parte }); deficit -= parte;
