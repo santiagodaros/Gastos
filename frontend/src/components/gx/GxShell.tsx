@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { House, Receipt, ChartNoAxesCombined, PiggyBank, ClipboardCheck, Globe, Wallet, CalendarClock, CreditCard, Banknote, History, FileText, Settings, Ellipsis, LogOut, ChevronRight, type LucideIcon } from "lucide-react";
+import { House, Receipt, ChartNoAxesCombined, PiggyBank, ClipboardCheck, Upload, Globe, Wallet, CalendarClock, CreditCard, Banknote, History, FileText, Settings, Ellipsis, LogOut, ChevronRight, type LucideIcon } from "lucide-react";
 import { NavContext } from "../../lib/nav";
 import { PeriodProvider, usePeriod } from "../../lib/period";
 import { useAuth } from "../../lib/auth";
@@ -17,10 +17,11 @@ import IngresosExtraSheet from "./IngresosExtraSheet";
 import ImportResumen from "../ImportResumen";
 import ThemeSwitch from "./ThemeSwitch";
 import { useGx } from "./useGx";
+import CargaMasiva from "../../views/CargaMasiva/CargaMasiva";
 import Sobres from "../../views/Sobres/Sobres";
 import "../../styles/gx.css";
 
-type GxView = "hoy" | "movs" | "plan" | "ahorro" | "cierre" | "subs" | "sobres" | Exclude<ViewId, "dashboard" | "metas">;
+type GxView = "hoy" | "movs" | "plan" | "ahorro" | "cierre" | "subs" | "sobres" | "carga" | Exclude<ViewId, "dashboard" | "metas">;
 type Sub = { id: string; label: string; view?: GxView; plan?: PlanSub; ahorro?: AhorroSub };
 type Item = { id: GxView; label: string; Ico: LucideIcon };
 type Section = { id: string; label: string; Ico: LucideIcon; views: GxView[]; subs: Sub[]; desk?: boolean };
@@ -50,11 +51,12 @@ const SECTIONS: Section[] = [
   { id: "ahorro", label: "Ahorro", Ico: PiggyBank, views: ["ahorro"], subs: [
     { id: "metas", label: "Metas", view: "ahorro", ahorro: "metas" }, { id: "reservas", label: "Reservas (FCI)", view: "ahorro", ahorro: "reservas" }] },
   { id: "ajustes", label: "Ajustes", Ico: Settings, views: ["configuracion", "documentos"], desk: true, subs: [
-    { id: "configuracion", label: "Configuración", view: "configuracion" }, { id: "documentos", label: "Documentos", view: "documentos" }] },
+    { id: "configuracion", label: "Configuración", view: "configuracion" }, { id: "documentos", label: "Documentos", view: "documentos" }, { id: "carga", label: "Carga masiva", view: "carga" }] },
 ];
 const MORE: Item[] = [
   { id: "cierre", label: "Cierre del mes", Ico: ClipboardCheck },
   { id: "sobres", label: "Sobres", Ico: Wallet },
+  { id: "carga", label: "Carga masiva", Ico: Upload },
   { id: "subs", label: "Suscripciones USD", Ico: Globe },
   { id: "gastos", label: "Gastos mensuales", Ico: Wallet },
   { id: "fijos", label: "Gastos fijos", Ico: CalendarClock },
@@ -139,6 +141,7 @@ function Inner({ renderLegacy }: Props) {
   else if (view === "hoy") body = <Hoy gx={gx} onVerMovs={() => pick("movs")} onImportar={() => setImportando(true)} onResumenPagado={() => setPagando(true)} onIngresosExtra={() => setExtras(true)} onSobres={() => pick("sobres")} />;
   else if (view === "movs") body = <Movimientos gx={gx} onImportar={() => setImportando(true)} onResumenPagado={() => setPagando(true)} />;
   else if (view === "plan") body = <Plan sub={planSub} onSub={setPlanSub} />;
+  else if (view === "carga") body = <>{backChip}<CargaMasiva gx={gx} /></>;
   else if (view === "sobres") body = <>{backChip}<Sobres gx={gx} /></>;
   else if (view === "cierre") body = <>{backChip}<Cierre gx={gx} /></>;
   else if (view === "subs") body = <>{backChip}<Suscripciones /></>;
