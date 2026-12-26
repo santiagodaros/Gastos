@@ -295,7 +295,6 @@ export function makeOps(db: Db, userId: string) {
     return out;
   }
 
-  const esUsdPropio = (x: any) => x.moneda === "USD" && !!x.tarjeta_id;
   const ymd = (s: string): YMD => parseYMD(String(s).slice(0, 10));
 
   async function ingresosExtra(mes: Mes) {
@@ -331,12 +330,14 @@ export function makeOps(db: Db, userId: string) {
     const ingresos = sueldo + otros + extrasCobrados;
 
     let usdPropios = 0;
-    const ars = (x: any, monto: number) => { if (esUsdPropio(x)) { usdPropios += monto; return 0; } return pesos(monto, x.moneda, rate); };
+    // los USD de tarjeta se compran con pesos (cuentan al tipo de cambio); si el resumen ya está pagado por total, lo de esa tarjeta ya está adentro
+    const pagos = await pagosResumen(mes);
+    const pagadas = new Set(pagos.map((p: any) => p.tarjeta_id).filter((t: any) => t != null));
+    const ars = (x: any, monto: number) => (x.tarjeta_id && pagadas.has(x.tarjeta_id) ? 0 : pesos(monto, x.moneda, rate));
     const { data: men } = await db.from("gastos_mensuales").select("monto, moneda, tarjeta_id").eq("user_id", userId).eq("mes", mes.mes).eq("anio", mes.anio);
     const mensuales = (men ?? []).reduce((s: number, g: any) => s + ars(g, g.monto), 0);
     const fijos = (await fijosDelMes(mes)).reduce((s: number, f: any) => s + ars(f, f.monto), 0);
     const cuotas = (await cuotasDelMes(mes)).reduce((s: number, c: any) => s + ars(c, c.monto_cuota), 0);
-    const pagos = await pagosResumen(mes);
     const resumenes = pagos.reduce((s: number, p: any) => s + p.total_ars + (p.usd_origen === "compra" ? p.usd * (p.tc_compra ?? rate) : 0), 0);
     usdPropios += pagos.filter((p: any) => p.usd_origen === "saldo").reduce((s: number, p: any) => s + p.usd, 0);
     const total = mensuales + fijos + cuotas + resumenes;
