@@ -266,6 +266,8 @@ export function makeOps(db: Db, userId: string) {
   }
 
   async function dolar(): Promise<number> {
+    const { data: cfg } = await db.from("plan_config").select("data").eq("user_id", userId).maybeSingle();
+    const ref = Number(cfg?.data?.tcUsd); if (ref > 0) return ref; // dólar de referencia (el de venta del banco)
     try { const r = await fetch("https://dolarapi.com/v1/dolares/oficial").then((x) => x.json()); return (r?.venta as number) ?? 1000; } catch { return 1000; }
   }
   const pesos = (n: number, m: string, rate: number) => (m === "USD" ? n * rate : n);
@@ -445,8 +447,8 @@ export function makeOps(db: Db, userId: string) {
     const seen = new Set<string>();
     for (const c of [c0, c1]) for (const f of await fijosDelMes(c)) {
       if (!f.tarjeta_id && f.dia_pago && !seen.has(`f${f.grupo_id}`)) {
-        const d = proximaConDia(f.dia_pago, hoy);
-        if (dentro(d)) { seen.add(`f${f.grupo_id}`); ev.push({ fecha: isoYMD(d), tipo: "fijo", titulo: f.nombre, monto: f.monto, moneda: f.moneda, estado: "pendiente" }); }
+        const d = proximaConDia(f.dia_pago, hoy); const cd = cicloDe(d);
+        if (cd.anio === c.anio && cd.mes === c.mes && dentro(d)) { seen.add(`f${f.grupo_id}`); ev.push({ fecha: isoYMD(d), tipo: "fijo", titulo: f.nombre, monto: f.monto, moneda: f.moneda, estado: "pendiente" }); }
       }
       if (f.fin_prueba && !seen.has(`p${f.grupo_id}`)) {
         const d = ymd(f.fin_prueba);

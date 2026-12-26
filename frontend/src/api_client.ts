@@ -31,7 +31,10 @@ function ok<T>(data: T | null, error: { message: string } | null, fallback?: T):
 let _dolarCache: { rate: number; ts: number } | null = null;
 async function getDolarRate(): Promise<number> {
   if (_dolarCache && Date.now() - _dolarCache.ts < 3_600_000) return _dolarCache.rate;
-  const rate = await getCotizacionDolar();
+  // dólar de referencia del usuario (el de venta del banco), si lo cargó en Plan → Aportes
+  const { data: cfg } = await supabase.from("plan_config").select("data").maybeSingle();
+  const ref = Number((cfg?.data as { tcUsd?: number } | null)?.tcUsd);
+  const rate = ref > 0 ? ref : await getCotizacionDolar();
   _dolarCache = { rate, ts: Date.now() };
   return rate;
 }
