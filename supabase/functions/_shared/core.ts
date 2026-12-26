@@ -290,7 +290,7 @@ export function makeOps(db: Db, userId: string) {
     for (const c of cuotas ?? []) {
       if (paused.has(c.id)) continue;
       const n = c.cuota_actual + (mes.anio - c.anio_inicio) * 12 + (mes.mes - c.mes_inicio);
-      if (n >= 1 && n <= c.total_cuotas) out.push({ ...c, numero: n });
+      if (mes.anio * 12 + mes.mes >= c.anio_inicio * 12 + c.mes_inicio && n >= 1 && n <= c.total_cuotas) out.push({ ...c, numero: n });
     }
     return out;
   }
