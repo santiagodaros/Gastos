@@ -189,6 +189,7 @@ export interface Categoria {
   id: number;
   nombre: string;
   color: string;
+  icono?: string | null;   // emoji (requiere supabase/categorias_icono.sql)
   activa: number;
 }
 export type CategoriaCreate = Omit<Categoria, "id" | "activa">;
@@ -766,7 +767,7 @@ export const metasApi = {
 export const categoriasApi = {
   list: async (): Promise<Categoria[]> => {
     const { data, error } = await supabase
-      .from("categorias").select("id, nombre, color, activa").eq("activa", 1).order("nombre");
+      .from("categorias").select("*").eq("activa", 1).order("nombre");
     return ok(data, error, []);
   },
 
@@ -774,13 +775,13 @@ export const categoriasApi = {
     const { data, error } = await supabase
       .from("categorias")
       .insert({ ...body, user_id: await uid() })
-      .select("id, nombre, color, activa").single();
+      .select("*").single();
     return ok(data, error);
   },
 
   update: async (id: number, body: CategoriaCreate): Promise<Categoria> => {
     const { data, error } = await supabase
-      .from("categorias").update(body).eq("id", id).select("id, nombre, color, activa").single();
+      .from("categorias").update(body).eq("id", id).select("*").single();
     return ok(data, error);
   },
 

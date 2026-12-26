@@ -39,6 +39,7 @@ export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngr
 
   const ultimos = [...gastos].sort((a, b) => (b.fecha ?? "").localeCompare(a.fecha ?? "") || b.id - a.id).slice(0, 5);
   const catColor = (n: string) => gx.categorias.find((c) => c.nombre === n)?.color ?? "#0f766e";
+  const catIcono = (n: string) => gx.categorias.find((c) => c.nombre === n)?.icono ?? n[0]?.toUpperCase();
   const vencimiento = (t: Tarjeta) => {
     if (!t.dia_cierre || !t.dia_vencimiento) return null;
     const ref = new Date(sumarMes({ anio, mes }, 0).anio, mes - 1, 1);
@@ -156,7 +157,7 @@ export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngr
         {ultimos.length === 0 && <div className="gx-empty">Todavía no cargaste nada este mes.<br />Tocá + para empezar.</div>}
         {ultimos.map((g) => (
           <div className="gx-mov" key={g.id}>
-            <div className="gx-dot" style={{ background: catColor(g.categoria) + "26", color: catColor(g.categoria) }}>{g.categoria[0]?.toUpperCase()}</div>
+            <div className="gx-dot" style={{ background: catColor(g.categoria) + "26", color: catColor(g.categoria) }}>{catIcono(g.categoria)}</div>
             <div className="gx-grow"><b>{g.nombre}</b><div className="gx-mute">{g.categoria} · {fechaCorta(g.fecha)}</div></div>
             <span className="gx-num">{g.moneda === "USD" ? `US$${g.monto}` : ars(g.monto)}</span>
           </div>))}

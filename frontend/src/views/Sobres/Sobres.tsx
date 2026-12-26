@@ -75,7 +75,7 @@ export default function Sobres({ gx }: { gx: GxData }) {
               {e.prom3 !== null && <> · promedio 3 meses {ars(e.prom3)} {e.prom3 > e.topeEfectivo ? "(más que el tope)" : "(dentro del tope)"}</>}
               {(e.recibido > 0 || e.cedido > 0) && <> · compensado {e.recibido > 0 ? `+${ars(e.recibido)}` : ""}{e.cedido > 0 ? ` −${ars(e.cedido)}` : ""}</>}
             </div>
-            <div className="gx-mute" style={{ fontSize: 12 }}>Categorías: {catsDe(s).join(", ")}</div>
+            <div className="gx-mute" style={{ fontSize: 12 }}>Categorías: {catsDe(s).map((n) => `${gx.categorias.find((c) => c.nombre === n)?.icono ?? ""} ${n}`.trim()).join(", ")}</div>
             <div className="gx-row" style={{ gap: 6, flexWrap: "wrap", marginTop: 8 }}>
               <button className="gx-chip" onClick={() => setEdit({ ...s, categorias: catsDe(s) })}>Editar</button>
               {e.estado === "bad" && est.some((o) => o.sobre.id !== s.id && o.restante > 0) && <button className="gx-chip" onClick={() => setComp({ destino: s.id, origen: est.find((o) => o.sobre.id !== s.id && o.restante > 0)!.sobre.id, monto: String(Math.ceil(-e.restante)) })}>Compensar con otro sobre</button>}
@@ -109,7 +109,7 @@ export default function Sobres({ gx }: { gx: GxData }) {
           <div className="gx-lbl">Categorías que consume</div>
           <div className="gx-chips">
             {gx.categorias.map((c) => { const on = edit.categorias?.includes(c.nombre);
-              return <button key={c.id} className={`gx-chip ${on ? "on" : ""}`} onClick={() => setEdit({ ...edit, categorias: on ? edit.categorias!.filter((x) => x !== c.nombre) : [...(edit.categorias ?? []), c.nombre] })}>{c.nombre}</button>; })}
+              return <button key={c.id} className={`gx-chip ${on ? "on" : ""}`} onClick={() => setEdit({ ...edit, categorias: on ? edit.categorias!.filter((x) => x !== c.nombre) : [...(edit.categorias ?? []), c.nombre] })}>{c.icono ? `${c.icono} ` : ""}{c.nombre}</button>; })}
           </div>
           <div className="gx-row" style={{ gap: 6, marginTop: 8 }}>
             <button className="gx-btn" onClick={guardar}>Guardar</button><button className="gx-chip" onClick={() => setEdit(null)}>Cancelar</button>

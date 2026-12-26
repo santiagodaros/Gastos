@@ -15,6 +15,7 @@ export default function Movimientos({ gx, onImportar, onResumenPagado }: { gx: G
   const [f, setF] = useState<F>("todos");
   const { gastos, cuotas, tarjetas, categorias, resumen } = gx;
   const color = (n: string) => categorias.find((c) => c.nombre === n)?.color ?? "#0f766e";
+  const icono = (n: string) => categorias.find((c) => c.nombre === n)?.icono ?? n[0]?.toUpperCase();
   const tnom = (id?: number | null) => tarjetas.find((t) => t.id === id)?.nombre;
 
   const cuotasMes = cuotas.filter((c) => c.activa && cuotaEnMes(c, anio, mes));
@@ -59,7 +60,7 @@ export default function Movimientos({ gx, onImportar, onResumenPagado }: { gx: G
         {items.length === 0 && <div className="gx-empty">Nada por acá.</div>}
         {items.map((x) => (
           <div className="gx-mov" key={x.key}>
-            <div className="gx-dot" style={{ background: color(x.cat) + "26", color: color(x.cat) }}>{x.cuota ? "⊞" : x.cat[0]?.toUpperCase()}</div>
+            <div className="gx-dot" style={{ background: color(x.cat) + "26", color: color(x.cat) }}>{x.cuota ? "⊞" : icono(x.cat)}</div>
             <div className="gx-grow"><b>{x.nombre}</b>
               <div className="gx-mute">{x.cat}{x.fecha ? ` · ${fechaCorta(x.fecha)}` : ""}{x.tarjeta ? ` · ${x.tarjeta}` : ""}{x.cuota ? ` · cuota ${x.extra}` : ""}</div></div>
             <span className="gx-num">{x.moneda === "USD" ? `US$${x.monto}` : ars(x.monto)}</span>
