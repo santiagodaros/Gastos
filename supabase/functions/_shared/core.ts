@@ -87,6 +87,27 @@ export function mesDeImpacto(f: YMD, t?: Tarjeta | null): Mes {
 export const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 export const nombreMes = (m: number) => MESES[m - 1];
 export const mesActual = (): Mes => cicloDe(hoyAR());
+const sumarDias = (f: YMD, n: number): YMD => { const d = new Date(Date.UTC(f.y, f.m - 1, f.d + n)); return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() }; };
+/** Rango de fechas del mes de cobro: del último día hábil del mes anterior al día previo al último hábil del mes. */
+export function rangoCiclo(mes: Mes): { desde: YMD; hasta: YMD } {
+  const prev = sumarMes(mes, -1);
+  return { desde: ultimoHabil(prev.anio, prev.mes), hasta: sumarDias(ultimoHabil(mes.anio, mes.mes), -1) };
+}
+/** Próxima fecha (>= desde) con ese día del mes; el 31 cae en el último día de los meses cortos. */
+export function proximaConDia(dia: number, desde: YMD): YMD {
+  for (let k = 0; k < 2; k++) {
+    const m = sumarMes({ anio: desde.y, mes: desde.m }, k);
+    const f = diaEnMes(m.anio, m.mes, dia);
+    if (key(f) >= key(desde)) return f;
+  }
+  return desde;
+}
+export const proximoCobro = (desde: YMD): YMD => {
+  const c = ultimoHabil(desde.y, desde.m);
+  if (key(c) >= key(desde)) return c;
+  const n = sumarMes({ anio: desde.y, mes: desde.m }, 1);
+  return ultimoHabil(n.anio, n.mes);
+};
 
 // ── Texto / números ──────────────────────────────────────────
 export const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").trim();
@@ -248,7 +269,7 @@ export function makeOps(db: Db, userId: string) {
   const pesos = (n: number, m: string, rate: number) => (m === "USD" ? n * rate : n);
 
   async function fijosDelMes(mes: Mes) {
-    const { data } = await db.from("gastos_fijos").select("nombre, monto, moneda, activo, mes, anio, grupo_id").eq("user_id", userId);
+    const { data } = await db.from("gastos_fijos").select("*").eq("user_id", userId);
     const periodo = mes.anio * 12 + mes.mes;
     const grupos = new Map<number, any>();
     for (const f of data ?? []) {
@@ -272,17 +293,53 @@ export function makeOps(db: Db, userId: string) {
     return out;
   }
 
+  const esUsdPropio = (x: any) => x.moneda === "USD" && !!x.tarjeta_id;
+  const ymd = (s: string): YMD => parseYMD(String(s).slice(0, 10));
+
+  async function ingresosExtra(mes: Mes) {
+    const r = await db.from("ingresos_extra").select("*").eq("user_id", userId).eq("mes", mes.mes).eq("anio", mes.anio).order("fecha_esperada");
+    return r.error ? [] : (r.data ?? []);
+  }
+  async function pagosResumen(mes: Mes) {
+    const r = await db.from("pagos_resumen").select("*").eq("user_id", userId).eq("mes", mes.mes).eq("anio", mes.anio);
+    return r.error ? [] : (r.data ?? []);
+  }
+  /** Depositado en metas durante el mes de cobro, en ARS (los retiros restan). */
+  async function ahorroDelMes(mes: Mes, rate: number) {
+    const { data } = await db.from("depositos_ahorro").select("monto, fecha, metas_ahorro(moneda)").eq("user_id", userId);
+    let t = 0;
+    for (const d of data ?? []) {
+      const c = cicloDe(ymd(d.fecha));
+      if (c.anio !== mes.anio || c.mes !== mes.mes) continue;
+      const m = Array.isArray(d.metas_ahorro) ? d.metas_ahorro[0] : d.metas_ahorro;
+      t += m?.moneda === "USD" ? d.monto * rate : d.monto;
+    }
+    return t;
+  }
+
+  /** Mismo modelo que la app: lo cobrado, los resúmenes pagados por total, USD propios sin restar pesos y el ahorro en metas. */
   async function resumenMes(mes: Mes) {
     const rate = await dolar();
     const { data: ing } = await db.from("ingresos").select("sueldo, otros").eq("user_id", userId).eq("mes", mes.mes).eq("anio", mes.anio).maybeSingle();
-    const sueldo = ing?.sueldo ?? 0;
-    const ingresos = sueldo + (ing?.otros ?? 0);
-    const { data: men } = await db.from("gastos_mensuales").select("monto, moneda").eq("user_id", userId).eq("mes", mes.mes).eq("anio", mes.anio);
-    const mensuales = (men ?? []).reduce((s: number, g: any) => s + pesos(g.monto, g.moneda, rate), 0);
-    const fijos = (await fijosDelMes(mes)).reduce((s: number, f: any) => s + pesos(f.monto, f.moneda, rate), 0);
-    const cuotas = (await cuotasDelMes(mes)).reduce((s: number, c: any) => s + pesos(c.monto_cuota, c.moneda, rate), 0);
-    const total = mensuales + fijos + cuotas;
-    return { mes, ingresos, sueldo, mensuales, fijos, cuotas, total, balance: ingresos - total, dolar: rate };
+    const sueldo = ing?.sueldo ?? 0; const otros = ing?.otros ?? 0;
+    const extras = await ingresosExtra(mes);
+    const extraArs = (e: any) => pesos(e.monto, e.moneda, rate);
+    const extrasCobrados = extras.filter((e: any) => e.cobrado).reduce((a: number, e: any) => a + extraArs(e), 0);
+    const aCobrar = extras.filter((e: any) => !e.cobrado).reduce((a: number, e: any) => a + extraArs(e), 0);
+    const ingresos = sueldo + otros + extrasCobrados;
+
+    let usdPropios = 0;
+    const ars = (x: any, monto: number) => { if (esUsdPropio(x)) { usdPropios += monto; return 0; } return pesos(monto, x.moneda, rate); };
+    const { data: men } = await db.from("gastos_mensuales").select("monto, moneda, tarjeta_id").eq("user_id", userId).eq("mes", mes.mes).eq("anio", mes.anio);
+    const mensuales = (men ?? []).reduce((s: number, g: any) => s + ars(g, g.monto), 0);
+    const fijos = (await fijosDelMes(mes)).reduce((s: number, f: any) => s + ars(f, f.monto), 0);
+    const cuotas = (await cuotasDelMes(mes)).reduce((s: number, c: any) => s + ars(c, c.monto_cuota), 0);
+    const pagos = await pagosResumen(mes);
+    const resumenes = pagos.reduce((s: number, p: any) => s + p.total_ars + (p.usd_origen === "compra" ? p.usd * (p.tc_compra ?? rate) : 0), 0);
+    usdPropios += pagos.filter((p: any) => p.usd_origen === "saldo").reduce((s: number, p: any) => s + p.usd, 0);
+    const total = mensuales + fijos + cuotas + resumenes;
+    const ahorro = await ahorroDelMes(mes, rate);
+    return { mes, ingresos, sueldo, otros, extras_cobrados: extrasCobrados, a_cobrar: aCobrar, mensuales, fijos, cuotas, resumenes, usd_propios: usdPropios, total, ahorro, balance: ingresos - total - ahorro, dolar: rate };
   }
 
   async function movimientos(mes: Mes, limite = 30) {
@@ -296,16 +353,129 @@ export function makeOps(db: Db, userId: string) {
     };
   }
 
+  /** Sobres por fecha de COMPRA (cualquier medio), con varias categorías por sobre y compensaciones. */
   async function sobres(mes: Mes) {
-    const { data: ss } = await db.from("sobres").select("nombre, categoria, monto, moneda").eq("user_id", userId).order("orden");
-    const { data: gs } = await db.from("gastos_mensuales").select("categoria, monto, moneda").eq("user_id", userId).eq("mes", mes.mes).eq("anio", mes.anio);
+    const { data: ss } = await db.from("sobres").select("*").eq("user_id", userId).order("orden");
     const rate = await dolar();
+    const { desde, hasta } = rangoCiclo(mes);
+    const [a, b, m] = await Promise.all([
+      db.from("gastos_mensuales").select("categoria, monto, moneda, tarjeta_id").eq("user_id", userId).gte("fecha", isoYMD(desde)).lte("fecha", isoYMD(hasta)),
+      db.from("gastos_mensuales").select("categoria, monto, moneda, tarjeta_id").eq("user_id", userId).is("fecha", null).eq("mes", mes.mes).eq("anio", mes.anio),
+      db.from("sobres_mov").select("*").eq("user_id", userId).eq("mes", mes.mes).eq("anio", mes.anio),
+    ]);
+    const gs = [...(a.data ?? []), ...(b.data ?? [])];
+    const movs = m.error ? [] : (m.data ?? []);
+    const creditos = new Set((await tarjetas()).filter(esCredito).map((t) => t.id));
+    const hoy = hoyAR();
+    const total = Math.round((Date.UTC(hasta.y, hasta.m - 1, hasta.d) - Date.UTC(desde.y, desde.m - 1, desde.d)) / 86400000) + 1;
+    const trans = Math.round((Date.UTC(hoy.y, hoy.m - 1, hoy.d) - Date.UTC(desde.y, desde.m - 1, desde.d)) / 86400000) + 1;
+    const frac = Math.min(1, Math.max(0, trans / total));
     return (ss ?? []).map((s: any) => {
-      const gastado = (gs ?? []).filter((g: any) => g.categoria === s.categoria).reduce((a: number, g: any) => a + pesos(g.monto, g.moneda, rate), 0);
-      return { sobre: s.nombre, categoria: s.categoria, presupuesto: s.monto, gastado: Math.round(gastado), queda: Math.round(s.monto - gastado) };
+      const cats: string[] = (s.categorias && s.categorias.length ? s.categorias : [s.categoria]).filter(Boolean);
+      const mias = gs.filter((g: any) => cats.includes(g.categoria));
+      const gastado = mias.reduce((x: number, g: any) => x + pesos(g.monto, g.moneda, rate), 0);
+      const credito = mias.filter((g: any) => g.tarjeta_id && creditos.has(g.tarjeta_id)).reduce((x: number, g: any) => x + pesos(g.monto, g.moneda, rate), 0);
+      const recibido = movs.filter((x: any) => x.tipo === "compensacion" && x.sobre_destino === s.id).reduce((t: number, x: any) => t + x.monto, 0);
+      const cedido = movs.filter((x: any) => x.tipo === "compensacion" && x.sobre_origen === s.id).reduce((t: number, x: any) => t + x.monto, 0);
+      const tope = pesos(s.monto, s.moneda, rate) + recibido - cedido;
+      const pct = tope > 0 ? (gastado / tope) * 100 : gastado > 0 ? 100 : 0;
+      const esperado = tope * frac;
+      return {
+        sobre: s.nombre, categoria: cats.join(", "), presupuesto: Math.round(tope), gastado: Math.round(gastado), queda: Math.round(tope - gastado),
+        pct: Math.round(pct), estado: pct > 100 ? "rojo" : pct >= 80 ? "amarillo" : "verde",
+        ritmo: gastado > esperado * 1.1 + 1 ? "adelantado" : gastado < esperado * 0.9 - 1 ? "por debajo" : "en ritmo",
+        al_ritmo_actual: Math.round(frac > 0.05 ? Math.max(gastado, gastado / frac) : gastado),
+        en_credito: Math.round(credito), compensado: Math.round(recibido - cedido),
+      };
     });
   }
 
-  return { tarjetas, categorias, cargarGasto, cargarIngreso, borrar, resumenMes, movimientos, sobres, cuotasDelMes, dolar, notificar };
+  // ── Metas, ingresos extra y resúmenes pagados ──
+  async function metas() {
+    const { data } = await db.from("metas_ahorro").select("id, nombre, objetivo, acumulado, moneda, tasa_rendimiento, activa").eq("user_id", userId).order("prioridad", { ascending: false });
+    return (data ?? []).filter((m: any) => m.activa !== 0);
+  }
+  /** Monto positivo = depósito (cuenta como ahorro del mes); negativo = retiro (devuelve la plata al mes). */
+  async function depositarMeta(q: string, monto: number, fecha?: string) {
+    if (!monto) throw new Error("El monto no puede ser 0");
+    const ms = await metas(); const n = norm(q);
+    const m = ms.find((x: any) => norm(x.nombre) === n) ?? ms.find((x: any) => norm(x.nombre).includes(n) || n.includes(norm(x.nombre)));
+    if (!m) throw new Error(`No encuentro la meta "${q}". Metas: ${ms.map((x: any) => x.nombre).join(", ") || "ninguna"}`);
+    const f = fecha ?? isoYMD(hoyAR());
+    const ins = await db.from("depositos_ahorro").insert({ user_id: userId, meta_id: m.id, monto, fecha: f }).select("id").single();
+    if (ins.error) throw new Error(ins.error.message);
+    const nuevo = (m.acumulado ?? 0) + monto;
+    const up = await db.from("metas_ahorro").update({ acumulado: nuevo }).eq("id", m.id).eq("user_id", userId);
+    if (up.error) throw new Error(up.error.message);
+    await notificar(monto > 0 ? "Depósito a meta" : "Retiro de meta", `${m.nombre} · ${fmtMonto(Math.abs(monto), m.moneda)}`, null, null);
+    return { id: ins.data.id as number, meta: m.nombre as string, moneda: m.moneda as string, acumulado: nuevo, objetivo: m.objetivo as number };
+  }
+  async function crearIngresoExtra(i: { nombre: string; monto: number; moneda?: string; mes: number; anio: number; fecha_esperada?: string; cobrado?: boolean; fecha_cobro?: string }) {
+    const { data, error } = await db.from("ingresos_extra").insert({ user_id: userId, nombre: i.nombre, monto: i.monto, moneda: i.moneda ?? "ARS", mes: i.mes, anio: i.anio,
+      fecha_esperada: i.fecha_esperada ?? null, cobrado: !!i.cobrado, fecha_cobro: i.cobrado ? (i.fecha_cobro ?? isoYMD(hoyAR())) : null }).select("id").single();
+    if (error) throw new Error(error.message);
+    return { id: data.id as number };
+  }
+  /** Lo marca cobrado y reparte a metas (cada depósito cuenta como ahorro: el ingreso no infla «te queda»). */
+  async function cobrarIngresoExtra(id: number, fecha?: string, reparto: { meta: string; monto: number }[] = []) {
+    const f = fecha ?? isoYMD(hoyAR());
+    for (const r of reparto) if (r.monto > 0) await depositarMeta(r.meta, r.monto, f);
+    const { error } = await db.from("ingresos_extra").update({ cobrado: true, fecha_cobro: f }).eq("id", id).eq("user_id", userId);
+    if (error) throw new Error(error.message);
+  }
+  async function registrarPagoResumen(i: { tarjeta?: string; mes: number; anio: number; total_ars: number; usd?: number; usd_origen?: "saldo" | "compra"; tc_compra?: number; fecha_pago?: string }) {
+    const t = matchTarjeta(i.tarjeta, await tarjetas());
+    if (i.tarjeta && !t) throw new Error(`No encuentro la tarjeta "${i.tarjeta}"`);
+    const { data, error } = await db.from("pagos_resumen").insert({ user_id: userId, tarjeta_id: t?.id ?? null, mes: i.mes, anio: i.anio, fecha_pago: i.fecha_pago ?? isoYMD(hoyAR()),
+      total_ars: i.total_ars, usd: i.usd ?? 0, usd_origen: i.usd_origen ?? "saldo", tc_compra: i.tc_compra ?? null, descontado_caja: false }).select("id").single();
+    if (error) throw new Error(error.message);
+    return { id: data.id as number };
+  }
+
+  /** Calendario de pagos y cobros de los próximos N días. */
+  async function proximosPagos(dias = 30) {
+    const hoy = hoyAR(); const fin = sumarDias(hoy, dias);
+    const dentro = (f: YMD) => key(f) >= key(hoy) && key(f) <= key(fin);
+    const rate = await dolar();
+    const ev: { fecha: string; tipo: string; titulo: string; monto: number; moneda: string; estado: string; nota?: string }[] = [];
+    const c0 = mesActual(); const c1 = sumarMes(c0, 1);
+    const seen = new Set<string>();
+    for (const c of [c0, c1]) for (const f of await fijosDelMes(c)) {
+      if (!f.tarjeta_id && f.dia_pago && !seen.has(`f${f.grupo_id}`)) {
+        const d = proximaConDia(f.dia_pago, hoy);
+        if (dentro(d)) { seen.add(`f${f.grupo_id}`); ev.push({ fecha: isoYMD(d), tipo: "fijo", titulo: f.nombre, monto: f.monto, moneda: f.moneda, estado: "pendiente" }); }
+      }
+      if (f.fin_prueba && !seen.has(`p${f.grupo_id}`)) {
+        const d = ymd(f.fin_prueba);
+        if (dentro(d)) { seen.add(`p${f.grupo_id}`); ev.push({ fecha: isoYMD(d), tipo: "fin_prueba", titulo: `Termina la prueba gratis: ${f.nombre}`, monto: f.monto, moneda: f.moneda, estado: "aviso", nota: "después se cobra" }); }
+      }
+    }
+    for (const t of (await tarjetas()).filter(esCredito)) {
+      if (!t.dia_vencimiento) continue;
+      const v = proximaConDia(t.dia_vencimiento, hoy); if (!dentro(v)) continue;
+      const mes = cicloDe(v);
+      const { data: g } = await db.from("gastos_mensuales").select("monto, moneda").eq("user_id", userId).eq("tarjeta_id", t.id).eq("mes", mes.mes).eq("anio", mes.anio);
+      const gastos = (g ?? []).filter((x: any) => x.moneda !== "USD").reduce((s: number, x: any) => s + x.monto, 0);
+      const cu = (await cuotasDelMes(mes)).filter((c: any) => c.tarjeta_id === t.id && c.moneda !== "USD").reduce((s: number, c: any) => s + c.monto_cuota, 0);
+      const fj = (await fijosDelMes(mes)).filter((f: any) => f.tarjeta_id === t.id && f.moneda !== "USD").reduce((s: number, f: any) => s + f.monto, 0);
+      const pagado = (await pagosResumen(mes)).some((p: any) => p.tarjeta_id === t.id);
+      ev.push({ fecha: isoYMD(v), tipo: "resumen", titulo: `Vence resumen ${t.nombre}`, monto: Math.round(gastos + cu + fj), moneda: "ARS", estado: pagado ? "pagado" : "pendiente", nota: "estimado: gastos + cuotas + fijos con la tarjeta" });
+    }
+    const cobro = proximoCobro(hoy);
+    if (dentro(cobro)) {
+      const m = cicloDe(cobro);
+      const { data: ing } = await db.from("ingresos").select("sueldo, otros").eq("user_id", userId).eq("mes", m.mes).eq("anio", m.anio).maybeSingle();
+      ev.push({ fecha: isoYMD(cobro), tipo: "cobro", titulo: "Cobro del sueldo", monto: (ing?.sueldo ?? 0) + (ing?.otros ?? 0), moneda: "ARS", estado: "pendiente", nota: ing ? undefined : "sueldo del mes no cargado" });
+    }
+    for (const c of [c0, c1]) for (const e of await ingresosExtra(c)) {
+      if (!e.fecha_esperada || e.cobrado) continue; const d = ymd(e.fecha_esperada);
+      if (dentro(d)) ev.push({ fecha: isoYMD(d), tipo: "a_cobrar", titulo: e.nombre, monto: e.monto, moneda: e.moneda, estado: "pendiente" });
+    }
+    void rate;
+    return ev.sort((x, y) => x.fecha.localeCompare(y.fecha));
+  }
+
+  return { tarjetas, categorias, cargarGasto, cargarIngreso, borrar, resumenMes, movimientos, sobres, cuotasDelMes, dolar, notificar,
+    metas, depositarMeta, ingresosExtra, crearIngresoExtra, cobrarIngresoExtra, registrarPagoResumen, proximosPagos };
 }
 export type Ops = ReturnType<typeof makeOps>;

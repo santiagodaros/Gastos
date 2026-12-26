@@ -70,7 +70,7 @@ Una carga por línea para varias de una.
 🧾 <code>cuota heladera 15000 12</code> (cuotas ya en curso)
 📎 Foto/PDF con el monto en el epígrafe.
 
-📊 /mes · /hoy · /sobres · /cuotas · /ultimo · /tarjetas · /ayuda
+📊 /mes · /hoy · /sobres · /cuotas · /proximos · /metas · /ultimo · /tarjetas · /ayuda
 
 Cada carga te dice <b>en qué mes impacta</b> y trae ↩️ Deshacer.`;
 
@@ -276,10 +276,11 @@ async function handleMes(chatId: number) {
   const mes = mesActual();
   const r = await ops.resumenMes(mes);
   let txt = `📊 <b>${mesTxt(mes)}</b> (mes de cobro)\n`;
-  txt += `Ingresos: <b>${fmtArs(r.ingresos)}</b>\nGastos: <b>${fmtArs(r.total)}</b>\n`;
-  txt += `  ·  fijos ${fmtArs(r.fijos)} · mensuales ${fmtArs(r.mensuales)} · cuotas ${fmtArs(r.cuotas)}\n`;
-  txt += `Balance: <b>${fmtArs(r.balance)}</b>`;
-  if (r.sueldo > 0) txt += `\n💰 Del sueldo te ${r.sueldo - r.total >= 0 ? "queda" : "excediste"}: <b>${fmtArs(Math.abs(r.sueldo - r.total))}</b>`;
+  txt += `Ingresos cobrados: <b>${fmtArs(r.ingresos)}</b>${r.a_cobrar > 0 ? ` (+ ${fmtArs(r.a_cobrar)} a cobrar, no incluido)` : ""}\nGastos: <b>${fmtArs(r.total)}</b>\n`;
+  txt += `  ·  fijos ${fmtArs(r.fijos)} · del mes ${fmtArs(r.mensuales)} · cuotas ${fmtArs(r.cuotas)}${r.resumenes > 0 ? ` · resúmenes pagados ${fmtArs(r.resumenes)}` : ""}\n`;
+  if (r.ahorro) txt += `Ahorro en metas: <b>${fmtArs(r.ahorro)}</b>\n`;
+  txt += `💰 Te ${r.balance >= 0 ? "queda" : "excediste en"}: <b>${fmtArs(Math.abs(r.balance))}</b>`;
+  if (r.usd_propios > 0) txt += `\nPagado con dólares propios: US$ ${r.usd_propios.toFixed(2)} (no resta pesos)`;
   await sendMessage(chatId, txt);
 }
 
@@ -315,9 +316,25 @@ async function handleSobres(chatId: number) {
   const ss = await ops.sobres(mesActual());
   if (!ss.length) { await sendMessage(chatId, "No tenés sobres configurados (Configuración → Sobres)."); return; }
   await sendMessage(chatId, `✉️ <b>Sobres de ${mesTxt(mesActual())}</b>\n` + ss.map((s: any) => {
-    const p = s.presupuesto ? Math.round((s.gastado / s.presupuesto) * 100) : 0;
-    return `${p >= 100 ? "🔴" : p >= 80 ? "🟠" : "🟢"} ${esc(s.sobre)}: ${fmtArs(s.gastado)} de ${fmtArs(s.presupuesto)} (${p}%) · queda ${fmtArs(s.queda)}`;
+    const p = s.pct;
+    return `${p > 100 ? "🔴" : p >= 80 ? "🟡" : "🟢"} ${esc(s.sobre)}: ${fmtArs(s.gastado)} de ${fmtArs(s.presupuesto)} (${p}%) · ${s.queda >= 0 ? `queda ${fmtArs(s.queda)}` : `te pasaste ${fmtArs(-s.queda)}`}${s.ritmo === "adelantado" ? " · vas adelantado" : ""}${s.en_credito > 0 ? `\n   crédito ${fmtArs(s.en_credito)} (se paga con el resumen)` : ""}`;
   }).join("\n"));
+}
+
+async function handleProximos(chatId: number) {
+  const ev = await ops.proximosPagos(30);
+  if (!ev.length) { await sendMessage(chatId, "No hay vencimientos con fecha en los próximos 30 días. Poné el «día de cobro» en tus fijos y el cierre/vencimiento en las tarjetas."); return; }
+  const ico: Record<string, string> = { fijo: "🧾", resumen: "💳", cobro: "💵", a_cobrar: "🤝", fin_prueba: "⚠️" };
+  await sendMessage(chatId, "🗓️ <b>Próximos 30 días</b>\n" + ev.map((e) => {
+    const [, m, d] = e.fecha.split("-");
+    return `${ico[e.tipo] ?? "•"} ${Number(d)}/${Number(m)} · ${esc(e.titulo)} · <b>${fmtMonto(e.monto, e.moneda)}</b>${e.estado === "pagado" ? " ✅" : ""}`;
+  }).join("\n"));
+}
+
+async function handleMetas(chatId: number) {
+  const ms = await ops.metas();
+  if (!ms.length) { await sendMessage(chatId, "No tenés metas cargadas."); return; }
+  await sendMessage(chatId, "🎯 <b>Metas</b>\n" + ms.map((m: any) => `• ${esc(m.nombre)}: <b>${fmtMonto(m.acumulado, m.moneda)}</b>${m.objetivo > 0 ? ` de ${fmtMonto(m.objetivo, m.moneda)} (${Math.round((m.acumulado / m.objetivo) * 100)}%)` : ""}`).join("\n"));
 }
 
 async function handleTarjetas(chatId: number) {
@@ -452,7 +469,7 @@ async function runDailyChecks() {
   if (mesAyer.anio * 12 + mesAyer.mes < hoyMes.anio * 12 + hoyMes.mes) {
     const r = await ops.resumenMes(mesAyer);
     await alertar(chatId, "alerta_cierre", mesAyer.anio * 100 + mesAyer.mes, "Cerró el mes",
-      `📅 <b>Cerró ${nombreMes(mesAyer.mes)} ${mesAyer.anio}</b>\nIngresos: <b>${fmtArs(r.ingresos)}</b>\nGastos: <b>${fmtArs(r.total)}</b> (fijos ${fmtArs(r.fijos)} · mensuales ${fmtArs(r.mensuales)} · cuotas ${fmtArs(r.cuotas)})\nBalance: <b>${fmtArs(r.balance)}</b>\nCerralo en la app: Plan → Cierre del mes.`);
+      `📅 <b>Cerró ${nombreMes(mesAyer.mes)} ${mesAyer.anio}</b>\nIngresos: <b>${fmtArs(r.ingresos)}</b>\nGastos: <b>${fmtArs(r.total)}</b> (fijos ${fmtArs(r.fijos)} · mensuales ${fmtArs(r.mensuales)} · cuotas ${fmtArs(r.cuotas)})\nTe quedó: <b>${fmtArs(r.balance)}</b>\nCerralo en la app: Plan → Cierre del mes.`);
   }
 }
 
@@ -513,6 +530,8 @@ Deno.serve(async (req) => {
     else if (first === "/ultimo") await handleUltimo(chatId);
     else if (first === "/sobres") await handleSobres(chatId);
     else if (first === "/tarjetas") await handleTarjetas(chatId);
+    else if (first === "/proximos") await handleProximos(chatId);
+    else if (first === "/metas") await handleMetas(chatId);
     else {
       const lines = text.split("\n").map((l: string) => l.trim()).filter(Boolean);
       if (lines.length > 1) await handleMulti(lines, chatId);

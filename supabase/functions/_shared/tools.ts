@@ -41,11 +41,11 @@ export function makeTools(ops: Ops, origen: string): Tool[] {
     },
     {
       name: "resumen_mes",
-      description: "Resumen de un mes de cobro: ingresos, gastos fijos, gastos mensuales (variables), cuotas de tarjeta, total y balance, en ARS.",
+      description: "Resumen de un mes de cobro con el mismo modelo que la app: ingresos COBRADOS (sueldo + otros + extras ya cobrados), lo que está 'a cobrar' (no suma), gastos fijos, gastos del mes, cuotas, resúmenes de tarjeta ya pagados por total, ahorro depositado en metas (retirar devuelve plata) y 'balance' = lo que te queda. Los consumos en USD con tarjeta se pagan con dólares propios y no restan pesos (usd_propios).",
       input_schema: { type: "object", properties: mesProps },
       run: async (a) => {
         const r = await ops.resumenMes(mesDe(a));
-        return { mes: `${nombreMes(r.mes.mes)} ${r.mes.anio}`, ingresos: r.ingresos, fijos: r.fijos, mensuales: r.mensuales, cuotas: r.cuotas, total_gastos: r.total, balance: r.balance, cotizacion_usd: r.dolar };
+        return { mes: `${nombreMes(r.mes.mes)} ${r.mes.anio}`, ingresos_cobrados: r.ingresos, sueldo: r.sueldo, otros: r.otros, extras_cobrados: r.extras_cobrados, a_cobrar_no_incluido: r.a_cobrar, fijos: r.fijos, mensuales: r.mensuales, cuotas: r.cuotas, resumenes_pagados: r.resumenes, usd_propios: r.usd_propios, total_gastos: r.total, ahorro_en_metas: r.ahorro, te_queda: r.balance, cotizacion_usd: r.dolar };
       },
     },
     {
@@ -56,7 +56,7 @@ export function makeTools(ops: Ops, origen: string): Tool[] {
     },
     {
       name: "estado_sobres",
-      description: "Sobres (presupuestos por categoría) del mes: presupuesto, gastado y lo que queda.",
+      description: "Sobres (topes por categoría o grupo de categorías) del mes de cobro. Se miden por fecha de COMPRA con cualquier medio (la parte en crédito sale del flujo recién al pagar el resumen). Devuelve gastado, tope (con compensaciones), lo que queda, estado verde/amarillo/rojo (<80%, 80-100%, >100%), ritmo y estimado al ritmo actual.",
       input_schema: { type: "object", properties: mesProps },
       run: async (a) => ops.sobres(mesDe(a)),
     },
@@ -108,6 +108,52 @@ export function makeTools(ops: Ops, origen: string): Tool[] {
         const r = await ops.cargarIngreso(a.tipo ?? "sueldo", a.monto, m, origen);
         return { ok: true, id: r.id, mes: `${nombreMes(m.mes)} ${m.anio}` };
       },
+    },
+    {
+      name: "listar_metas",
+      description: "Metas de ahorro con saldo actual, objetivo y moneda.",
+      input_schema: { type: "object", properties: {} },
+      run: async () => (await ops.metas()).map((m: any) => ({ nombre: m.nombre, acumulado: m.acumulado, objetivo: m.objetivo, moneda: m.moneda, avance_pct: m.objetivo > 0 ? Math.round((m.acumulado / m.objetivo) * 100) : null })),
+    },
+    {
+      name: "depositar_en_meta",
+      description: "Registra un depósito en una meta de ahorro (cuenta como ahorro del mes: baja «te queda»). Con monto NEGATIVO es un retiro (devuelve la plata al mes; el gasto se carga aparte).",
+      write: true,
+      input_schema: { type: "object", required: ["meta", "monto"], properties: { meta: { type: "string", description: "Nombre aproximado de la meta" }, monto: { type: "number", description: "En la moneda de la meta; negativo = retiro" }, fecha: { type: "string", description: "YYYY-MM-DD, por defecto hoy" } } },
+      run: async (a) => ({ ok: true, ...(await ops.depositarMeta(a.meta, a.monto, a.fecha)) }),
+    },
+    {
+      name: "listar_ingresos_extra",
+      description: "Ingresos extra (aguinaldo, bonos, plata que te deben) de un mes de cobro: solo los cobrados suman a «te queda»; el resto está «a cobrar».",
+      input_schema: { type: "object", properties: mesProps },
+      run: async (a) => (await ops.ingresosExtra(mesDe(a))).map((e: any) => ({ id: e.id, nombre: e.nombre, monto: e.monto, moneda: e.moneda, esperado: e.fecha_esperada, cobrado: e.cobrado })),
+    },
+    {
+      name: "cargar_ingreso_extra",
+      description: "Carga un ingreso extra (aguinaldo, bono, o plata que te deben). Si todavía no lo cobraste dejá cobrado=false: queda 'a cobrar' y no suma.",
+      write: true,
+      input_schema: { type: "object", required: ["nombre", "monto"], properties: { ...mesProps, nombre: { type: "string" }, monto: { type: "number" }, moneda: { type: "string", enum: ["ARS", "USD"] }, fecha_esperada: { type: "string" }, cobrado: { type: "boolean" } } },
+      run: async (a) => { const m = mesDe(a); const r = await ops.crearIngresoExtra({ nombre: a.nombre, monto: a.monto, moneda: a.moneda, mes: m.mes, anio: m.anio, fecha_esperada: a.fecha_esperada, cobrado: a.cobrado }); return { ok: true, id: r.id, mes: `${nombreMes(m.mes)} ${m.anio}` }; },
+    },
+    {
+      name: "cobrar_ingreso_extra",
+      description: "Marca un ingreso extra como cobrado y, opcionalmente, reparte el monto a metas (cada depósito cuenta como ahorro, así el ingreso no infla «te queda»).",
+      write: true,
+      input_schema: { type: "object", required: ["id"], properties: { id: { type: "integer" }, fecha: { type: "string" }, reparto: { type: "array", items: { type: "object", required: ["meta", "monto"], properties: { meta: { type: "string" }, monto: { type: "number" } } } } } },
+      run: async (a) => { await ops.cobrarIngresoExtra(a.id, a.fecha, a.reparto ?? []); return { ok: true }; },
+    },
+    {
+      name: "registrar_pago_resumen",
+      description: "Registra el pago de un resumen de tarjeta POR TOTAL en el mes de cobro en que se pagó. total_ars = pesos pagados (sin la percepción 30% de USD si los dólares se pagan con USD propios). usd = consumos USD del resumen; usd_origen 'saldo' = pagados con dólares propios (no restan pesos) o 'compra' = comprados con pesos al tc_compra.",
+      write: true,
+      input_schema: { type: "object", required: ["tarjeta", "total_ars"], properties: { ...mesProps, tarjeta: { type: "string" }, total_ars: { type: "number" }, usd: { type: "number" }, usd_origen: { type: "string", enum: ["saldo", "compra"] }, tc_compra: { type: "number" }, fecha_pago: { type: "string" } } },
+      run: async (a) => { const m = mesDe(a); const r = await ops.registrarPagoResumen({ tarjeta: a.tarjeta, mes: m.mes, anio: m.anio, total_ars: a.total_ars, usd: a.usd, usd_origen: a.usd_origen, tc_compra: a.tc_compra, fecha_pago: a.fecha_pago }); return { ok: true, id: r.id, mes: `${nombreMes(m.mes)} ${m.anio}` }; },
+    },
+    {
+      name: "proximos_pagos",
+      description: "Calendario de los próximos N días (30 por defecto): fijos con su día de cobro, vencimientos de resúmenes (monto estimado, pagado/pendiente), cobro del sueldo, plata a cobrar y fines de prueba gratis.",
+      input_schema: { type: "object", properties: { dias: { type: "integer", minimum: 1, maximum: 90 } } },
+      run: async (a) => ops.proximosPagos(a.dias ?? 30),
     },
     {
       name: "deshacer",
