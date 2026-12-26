@@ -77,7 +77,7 @@ export default function QuickSheet({ gx, onClose, onSaved }: { gx: GxData; onClo
 
         <div className="gx-lbl">Categoría</div>
         <div className="gx-chips" style={{ marginTop: 6 }}>
-          {gx.categorias.map((c) => <button key={c.id} className={`gx-chip ${categoria === c.nombre ? "on" : ""}`} onClick={() => setCat(c.nombre)}>{c.nombre}</button>)}
+          {gx.categorias.map((c) => <button key={c.id} className={`gx-chip ${categoria === c.nombre ? "on" : ""}`} onClick={() => setCat(c.nombre)}>{c.icono ? `${c.icono} ` : ""}{c.nombre}</button>)}
         </div>
 
         {tarjeta && (

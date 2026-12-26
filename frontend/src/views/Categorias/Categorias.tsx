@@ -10,7 +10,8 @@ const COLORS = [
   "#6366f1", "#8b5cf6", "#ec4899", "#6b7280",
 ];
 
-const EMPTY_FORM: CategoriaCreate = { nombre: "", color: "#6366f1" };
+const EMPTY_FORM: CategoriaCreate = { nombre: "", color: "#6366f1", icono: "🏷️" };
+const ICONOS = ["🚕","🚇","🛒","🍔","🍻","🎟️","⚽","🩺","🏋️","📚","📱","💡","🏠","💻","👕","💈","🎁","🧾","✈️","🎮","🤝","🃏","☕","🍕","💊","🐶","🚗","⛽","🎬","🎵","💰","🧹"];
 
 export default function Categorias() {
   const [items, setItems]       = useState<Categoria[]>([]);
@@ -42,7 +43,7 @@ export default function Categorias() {
   }
 
   function openEdit(item: Categoria) {
-    setForm({ nombre: item.nombre, color: item.color });
+    setForm({ nombre: item.nombre, color: item.color, icono: item.icono ?? "🏷️" });
     setEditItem(item);
     setModal("edit");
   }
@@ -107,7 +108,7 @@ export default function Categorias() {
           <table className="abm-table">
             <thead>
               <tr>
-                <th>Color</th>
+                <th>Ícono</th>
                 <th>Nombre</th>
                 <th></th>
               </tr>
@@ -115,17 +116,8 @@ export default function Categorias() {
             <tbody>
               {items.map((item) => (
                 <tr key={item.id}>
-                  <td style={{ width: 40 }}>
-                    <span
-                      style={{
-                        display: "inline-block",
-                        width: 20,
-                        height: 20,
-                        borderRadius: "50%",
-                        background: item.color,
-                        verticalAlign: "middle",
-                      }}
-                    />
+                  <td style={{ width: 48 }}>
+                    <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 32, height: 32, borderRadius: "50%", background: item.color + "26", fontSize: 18 }}>{item.icono ?? "🏷️"}</span>
                   </td>
                   <td style={{ color: "var(--text-primary)", fontWeight: "var(--font-medium)" }}>
                     {item.nombre}
@@ -166,6 +158,14 @@ export default function Categorias() {
                 required
                 autoFocus
               />
+            </div>
+            <div className="form__field">
+              <label className="form__label">Ícono</label>
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 4 }}>
+                {ICONOS.map((i) => (
+                  <button key={i} type="button" onClick={() => setForm({ ...form, icono: i })}
+                    style={{ width: 36, height: 36, fontSize: 20, borderRadius: 10, cursor: "pointer", background: form.icono === i ? form.color + "33" : "transparent", border: form.icono === i ? `2px solid ${form.color}` : "2px solid transparent" }}>{i}</button>))}
+              </div>
             </div>
             <div className="form__field">
               <label className="form__label">Color</label>

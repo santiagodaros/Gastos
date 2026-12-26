@@ -129,13 +129,15 @@ const fdm = (x: YMD) => `${x.d}/${x.m}`;
 
 // ── Categorías: exacto → sinónimo → parcial ──────────────────
 const SINONIMOS: Record<string, string> = {
-  nafta: "Transporte", combustible: "Transporte", uber: "Transporte", cabify: "Transporte", didi: "Transporte",
+  nafta: "Transporte", combustible: "Transporte", uber: "Uber y Cabify", cabify: "Uber y Cabify", didi: "Transporte",
   sube: "Transporte", subte: "Transporte", colectivo: "Transporte", peaje: "Transporte", estacionamiento: "Transporte",
   ypf: "Transporte", shell: "Transporte", axion: "Transporte", taxi: "Transporte",
   super: "Supermercado", supermercado: "Supermercado", coto: "Supermercado", dia: "Supermercado", carrefour: "Supermercado",
-  jumbo: "Supermercado", vea: "Supermercado", chino: "Supermercado", verduleria: "Supermercado", almacen: "Supermercado", kiosco: "Supermercado",
-  delivery: "Comida", pedidosya: "Comida", rappi: "Comida", mcdonalds: "Comida", burger: "Comida", resto: "Comida",
-  restaurante: "Comida", bar: "Comida", cafe: "Comida", comida: "Comida", pizza: "Comida",
+  jumbo: "Supermercado", vea: "Supermercado", chino: "Supermercado", verduleria: "Supermercado", almacen: "Supermercado", kiosco: "Comida afuera",
+  delivery: "Comida afuera", pedidosya: "Comida afuera", rappi: "Comida afuera", mcdonalds: "Comida afuera", burger: "Comida afuera", resto: "Comida afuera",
+  restaurante: "Comida afuera", bar: "Salidas", cafe: "Comida afuera", comida: "Comida afuera", pizza: "Comida afuera", helado: "Comida afuera", empanadas: "Comida afuera",
+  entrada: "Recitales y entradas", recital: "Recitales y entradas", boca: "Boca", gimnasio: "Gimnasio", psicologia: "Salud", nutricionista: "Salud",
+  steam: "Juegos", regalo: "Regalos",
   farmacia: "Salud", farmacity: "Salud", medico: "Salud", remedios: "Salud", dentista: "Salud",
   luz: "Servicios", gas: "Servicios", agua: "Servicios", internet: "Servicios", telefono: "Servicios",
   edenor: "Servicios", edesur: "Servicios", metrogas: "Servicios",
