@@ -1145,6 +1145,34 @@ export async function gastosPorCompra(desdeISO: string, hastaISO: string, anioDe
   return [...new Map(todos.map((g) => [g.id, g])).values()];
 }
 
+// ─── Wishlist ────────────────────────────────────────────────────────────────
+
+export interface WishItem {
+  id: number; nombre: string; precio: number; moneda: string; prioridad: number;
+  cuando: string | null;            // YYYY-MM-01
+  pago: string; cuotas: number; estado: "pendiente" | "comprado"; nota?: string | null; url?: string | null;
+}
+export type WishItemCreate = Omit<WishItem, "id">;
+export const wishlistApi = {
+  list: async (): Promise<WishItem[]> => {
+    const { data, error } = await supabase.from("wishlist").select("*").order("prioridad").order("id");
+    if (error) throw new Error(error.message.includes("wishlist") ? "Falta correr supabase/wishlist.sql" : error.message);
+    return (data ?? []) as WishItem[];
+  },
+  create: async (b: WishItemCreate): Promise<void> => {
+    const { error } = await supabase.from("wishlist").insert({ ...b, user_id: await uid() });
+    if (error) throw new Error(error.message);
+  },
+  update: async (id: number, b: Partial<WishItemCreate>): Promise<void> => {
+    const { error } = await supabase.from("wishlist").update(b).eq("id", id);
+    if (error) throw new Error(error.message);
+  },
+  delete: async (id: number): Promise<void> => {
+    const { error } = await supabase.from("wishlist").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+  },
+};
+
 // ─── Plan a 6/12 meses ────────────────────────────────────────────────────────
 
 export const planApi = {
