@@ -43,6 +43,7 @@ export interface PlanInputs {
   ingresos: Ingresos[]; fijos: GastoFijo[]; cuotas: Cuota[];
   gastosReales: Map<string, number>;   // "anio-mes" → total ARS de gastos_mensuales ya cargados
   variableBase: number;                // presupuesto variable mensual (suma de sobres)
+  variableMes?: Map<string, number>;   // meses con topes de sobres distintos ("anio-mes")
   cfg: PlanConfig;
   extras?: Map<string, number>;        // gastos extra simulados por "anio-mes" (ARS)
   extrasIng?: Map<string, number>;     // ingresos extra (aguinaldo…) por "anio-mes" (ARS)
@@ -84,7 +85,7 @@ export function proyectarPlan(p: PlanInputs): PlanMes[] {
     const fijos = getActiveFijosForMonth(p.fijos, m.anio, m.mes).filter((x) => !esUsdPropio(x))
       .reduce((s, x) => s + (x.moneda === "USD" ? pesificar(x.monto, x.moneda, p.dolar) : x.monto * f), 0);
     const cuotas = p.cuotas.filter((c) => c.activa && !esUsdPropio(c)).reduce((s, c) => s + pesificar(cuotaEnMes(c, m.anio, m.mes), c.moneda, p.dolar), 0);
-    const variables = Math.max(p.variableBase * f, p.gastosReales.get(`${m.anio}-${m.mes}`) ?? 0);
+    const variables = Math.max((p.variableMes?.get(`${m.anio}-${m.mes}`) ?? p.variableBase) * f, p.gastosReales.get(`${m.anio}-${m.mes}`) ?? 0);
     const usd = (it: PlanItem) => (it.moneda === "USD" ? it.monto * p.dolar : it.monto);
     const eventos = cfg.eventos.filter((e) => activo(e, m)).reduce((s, e) => s + usd(e), 0);
     const aportes = p.sinAportes ? 0 : cfg.aportes.filter((a) => activo(a, m)).reduce((s, a) => s + usd(a), 0);

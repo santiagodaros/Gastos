@@ -17,7 +17,7 @@ export default function RepartoCobro() {
   const cobro = useMemo(() => proximoCobro(), []);
   const fin = useMemo(() => cicloDe(cobro), [cobro]); // mes que financia ese cobro
   const p = useMemo(() => datos ? proyectarPlan({ inicio: fin, meses: 1, dolar: datos.dolar, ingresos: datos.ingresos, fijos: datos.fijos,
-    cuotas: datos.cuotas, gastosReales: datos.gastosReales, variableBase: datos.variableBase, cfg })[0] : null, [datos, cfg, fin]);
+    cuotas: datos.cuotas, gastosReales: datos.gastosReales, variableBase: datos.variableBase, variableMes: datos.variableMes, cfg })[0] : null, [datos, cfg, fin]);
   const fijosTarjeta = useMemo(() => datos
     ? getActiveFijosForMonth(datos.fijos, fin.anio, fin.mes).filter((x) => x.tarjeta_id).reduce((s, x) => s + pesificar(x.monto, x.moneda, datos.dolar), 0)
     : 0, [datos, fin]);

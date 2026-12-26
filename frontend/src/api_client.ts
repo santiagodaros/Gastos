@@ -1093,6 +1093,7 @@ export interface Sobre {
   nombre: string;
   categoria: string;      // categoría principal del sobre
   categorias?: string[] | null; // varias categorías agrupadas (si falta, solo `categoria`)
+  topes_mes?: Record<string, number> | null; // tope distinto solo para algunos meses de cobro: {"2027-1": 50000}
   monto: number;          // tope por mes de cobro
   moneda: string;
   orden: number;
@@ -1224,6 +1225,11 @@ export const planApi = {
       cuotas: ok(cuo.data, cuo.error, []) as Cuota[],
       gastosReales, dolar, metas, reales, pagosMes, extrasIng,
       variableBase: sob.reduce((s, x) => s + (x.moneda === "USD" ? x.monto * dolar : x.monto), 0),
+      // meses con topes distintos: total de sobres de ese mes (usa el tope puntual si lo hay)
+      variableMes: (() => {
+        const claves = new Set(sob.flatMap((x) => Object.keys(x.topes_mes ?? {})));
+        return new Map([...claves].map((k) => [k, sob.reduce((s, x) => { const v = x.topes_mes?.[k] ?? x.monto; return s + (x.moneda === "USD" ? v * dolar : v); }, 0)] as [string, number]));
+      })(),
     };
   },
 };

@@ -36,7 +36,7 @@ export default function Plan({ sub, onSub }: { sub: PlanSub; onSub: (s: PlanSub)
   const base = useMemo(() => {
     if (!datos) return [];
     return proyectarPlan({ inicio: cicloDe(new Date()), meses: horizonte, dolar: datos.dolar, ingresos: datos.ingresos, fijos: datos.fijos, cuotas: datos.cuotas,
-      gastosReales: datos.gastosReales, variableBase: datos.variableBase, cfg, sinAportes: true, extrasIng: datos.extrasIng, pagosMes: datos.pagosMes });
+      gastosReales: datos.gastosReales, variableBase: datos.variableBase, variableMes: datos.variableMes, cfg, sinAportes: true, extrasIng: datos.extrasIng, pagosMes: datos.pagosMes });
   }, [datos, cfg, horizonte]);
   const resMetas = useMemo(() => {
     if (!datos) return { meses: [], metas: [] };
@@ -47,7 +47,7 @@ export default function Plan({ sub, onSub }: { sub: PlanSub; onSub: (s: PlanSub)
   const meses = useMemo(() => {
     if (!datos) return [];
     if (!tienePlan) return proyectarPlan({ inicio: cicloDe(new Date()), meses: horizonte, dolar: datos.dolar, ingresos: datos.ingresos,
-      fijos: datos.fijos, cuotas: datos.cuotas, gastosReales: datos.gastosReales, variableBase: datos.variableBase, cfg, extrasIng: datos.extrasIng, pagosMes: datos.pagosMes });
+      fijos: datos.fijos, cuotas: datos.cuotas, gastosReales: datos.gastosReales, variableBase: datos.variableBase, variableMes: datos.variableMes, cfg, extrasIng: datos.extrasIng, pagosMes: datos.pagosMes });
     // con plan por meta, los aportes y el libre salen de ese plan (mismo cálculo que «Proyección metas»)
     let acum = 0;
     return base.map((b, i) => {

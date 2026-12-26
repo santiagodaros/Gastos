@@ -30,9 +30,9 @@ export default function Simulador({ datos, cfg }: { datos: Datos; cfg: PlanConfi
   const venc = tarjeta?.dia_cierre && tarjeta.dia_vencimiento ? resumenDeCompra(parseISO(fecha), tarjeta.dia_cierre, tarjeta.dia_vencimiento) : null;
 
   const base = useMemo(() => proyectarPlan({ inicio, meses: HORIZONTE, dolar: datos.dolar, ingresos: datos.ingresos, fijos: datos.fijos,
-    cuotas: datos.cuotas, gastosReales: datos.gastosReales, variableBase: datos.variableBase, cfg }), [datos, cfg, inicio]);
+    cuotas: datos.cuotas, gastosReales: datos.gastosReales, variableBase: datos.variableBase, variableMes: datos.variableMes, cfg }), [datos, cfg, inicio]);
   const sim = useMemo(() => monto > 0 ? proyectarPlan({ inicio, meses: HORIZONTE, dolar: datos.dolar, ingresos: datos.ingresos, fijos: datos.fijos,
-    cuotas: datos.cuotas, gastosReales: datos.gastosReales, variableBase: datos.variableBase, cfg,
+    cuotas: datos.cuotas, gastosReales: datos.gastosReales, variableBase: datos.variableBase, variableMes: datos.variableMes, cfg,
     extras: extrasDeCompra(montoARS, n, tarjeta ? interes : 0, primer) }) : base, [monto, montoARS, n, interes, tarjeta, primer, base, datos, cfg, inicio]);
 
   const afectados = sim.map((m, i) => ({ m, b: base[i], i })).filter((x) => x.m.gastos - x.b.gastos > 0.5);
