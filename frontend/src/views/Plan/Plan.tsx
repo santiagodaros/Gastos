@@ -8,7 +8,8 @@ import { useToast } from "../../components/Toast";
 import Simulador from "./Simulador";
 import Prevision from "./Prevision";
 import AportesMetas from "./AportesMetas";
-import ProyeccionMetas from "./ProyeccionMetas";
+import ProyeccionMetas, { barrasPlan } from "./ProyeccionMetas";
+import { StackedBars } from "../../components/gx/Charts";
 import { proyectarMetas } from "../../lib/metasPlan";
 
 type Datos = Awaited<ReturnType<typeof planApi.datos>>;
@@ -128,6 +129,11 @@ export default function Plan({ sub, onSub }: { sub: PlanSub; onSub: (s: PlanSub)
           </div>
           <div className="gx-mute" style={{ fontSize: 12 }}>Es una sugerencia sobre la proyección: el monto de cada mes aparece en «Mes a mes». Para que cuente en tu ahorro real, registrá el depósito en Ahorro.</div>
         </div>)}
+
+      <div className="gx-card">
+        <h2>Cómo se reparte cada mes</h2>
+        <StackedBars data={barrasPlan(meses, meses.map((m) => m.libre), meses.map((m) => m.aportes))} />
+      </div>
 
       <div className="gx-card">
         <h2>Mes a mes</h2>
