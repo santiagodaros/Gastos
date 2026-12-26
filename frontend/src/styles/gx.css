@@ -118,6 +118,7 @@ html:has(.gx){-webkit-text-size-adjust:100%}
 [data-theme="dark"] .gx-sheet-bg{background:rgba(0,0,0,.6)}
 [data-theme="dark"] .gx .gx-hero{background:linear-gradient(135deg,#0b5e57,#0f8a7e)}
 [data-theme="dark"] .gx-bar i{background:var(--g-accent)}
+[data-theme="dark"] .gx-bar.warn i{background:var(--g-amber)} [data-theme="dark"] .gx-bar.bad i{background:var(--g-rose)}
 /* Vistas heredadas en claro SOLO cuando el tema es claro (en oscuro usan sus tokens originales) */
 
 /* Navegación unificada */

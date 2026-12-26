@@ -154,7 +154,7 @@ export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngr
               <div className={`gx-bar ${e.estado === "bad" ? "bad" : e.estado === "warn" ? "warn" : ""}`} style={{ marginTop: 8 }}>
                 <i style={{ width: `${Math.min(100, e.pct)}%` }} /></div>
               <div className="gx-row" style={{ marginTop: 4, gap: 6 }}>
-                <span className={`gx-tag ${e.estado === "bad" ? "" : e.estado === "warn" ? "amber" : "green"}`}>{e.restante >= 0 ? `quedan ${ars(e.restante)}` : `+${ars(-e.restante)} de más`}</span>
+                <span className={`gx-tag ${e.estado === "bad" ? "rose" : e.estado === "warn" ? "amber" : "green"}`}>{e.restante >= 0 ? `quedan ${ars(e.restante)}` : `+${ars(-e.restante)} de más`}</span>
                 {isCurrent && e.ritmo === "adelantado" && <span className="gx-tag amber">vas adelantado</span>}</div>
             </div>))}
         </div>
