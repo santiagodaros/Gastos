@@ -322,7 +322,11 @@ export default function Metas() {
             const rendimiento = pr ? pr.rendimientos.slice(0, ix + 1).reduce((a, b) => a + b, 0) : soloRend.rendimiento;
 
             const pct          = item.objetivo > 0 ? Math.min(100, (item.acumulado / item.objetivo) * 100) : 0;
-            const pctProyectado = item.objetivo > 0 ? Math.min(100, (proyectado / item.objetivo) * 100) : 0;
+            // metas que se van gastando (retiros planificados): «financiado» = lo aportado + rendimiento, antes de gastarlo
+            const retirosHasta = pr ? pr.retiros.slice(0, ix + 1).reduce((a, b) => a + b, 0) : 0;
+            const financiado = proyectado + retirosHasta;
+            const pctFinanciado = item.objetivo > 0 ? Math.min(100, (financiado / item.objetivo) * 100) : 0;
+            const pctProyectado = item.objetivo > 0 ? Math.min(100, ((retirosHasta > 0 ? financiado : proyectado) / item.objetivo) * 100) : 0;
 
             const progressColor = pct >= 100 ? "var(--positive)" : pct >= 50 ? "var(--accent)" : "var(--warning)";
             const pri = PRIORIDAD_LABEL[item.prioridad] ?? PRIORIDAD_LABEL[2];
@@ -382,7 +386,7 @@ export default function Metas() {
                       </span>
                       {tna > 0 && pctProyectado > pct && (
                         <span style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)" }}>
-                          {pctProyectado.toFixed(0)}% proyectado
+                          {pctProyectado.toFixed(0)}% {retirosHasta > 0 ? "financiado" : "proyectado"}
                         </span>
                       )}
                       {!tna && item.fecha_limite && (
@@ -391,6 +395,11 @@ export default function Metas() {
                         </span>
                       )}
                     </div>
+                    {retirosHasta > 0 && (
+                      <div style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)", marginTop: "var(--space-1)" }}>
+                        Financiado {fmt(financiado)} ({pctFinanciado.toFixed(0)}%) − gastado {fmt(retirosHasta)} = {fmt(proyectado)} que quedan
+                      </div>
+                    )}
                   </div>
 
                   {/* Panel de rendimiento — solo si tna > 0 */}
