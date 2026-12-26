@@ -43,7 +43,8 @@ export default function Prevision() {
         if (f.tarjeta_id) continue;
         if (f.dia_pago) {
           const fecha = proximaConDia(f.dia_pago, hoy);
-          if (enVentana(fecha, hoy) && !ev.some((e) => e.tipo === "fijo" && e.titulo === f.nombre)) ev.push({ fecha, tipo: "fijo", titulo: f.nombre, monto: f.monto, moneda: f.moneda === "USD" ? "USD" : "ARS", estado: "pendiente", nota: `semana ${semanaDelMes(fecha)}` });
+          const cf = cicloDe(fecha); // el monto es el de la versión vigente en el mes de cobro en que cae esa fecha
+          if (cf.anio === c.anio && cf.mes === c.mes && enVentana(fecha, hoy) && !ev.some((e) => e.tipo === "fijo" && e.titulo === f.nombre)) ev.push({ fecha, tipo: "fijo", titulo: f.nombre, monto: f.monto, moneda: f.moneda === "USD" ? "USD" : "ARS", estado: "pendiente", nota: `semana ${semanaDelMes(fecha)}` });
         }
       }
       for (const f of fijos) if (f.fin_prueba) { const fp = new Date(f.fin_prueba + "T00:00:00"); if (enVentana(fp, hoy) && !ev.some((e) => e.tipo === "prueba" && e.titulo.endsWith(f.nombre))) ev.push({ fecha: fp, tipo: "prueba", titulo: `Termina la prueba gratis: ${f.nombre}`, monto: f.monto, moneda: f.moneda === "USD" ? "USD" : "ARS", estado: "aviso", nota: "después se cobra; cancelá antes si no la querés" }); }

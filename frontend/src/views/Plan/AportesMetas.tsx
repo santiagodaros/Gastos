@@ -69,7 +69,7 @@ export default function AportesMetas({ metas, cfg, set, dirty, guardar }: {
       <div className="gx-card">
         <h2>Supuestos del plan</h2>
         <div className="gx-edit-row">
-          <div><div className="gx-lbl">TC USD → ARS</div><input className="gx-field" inputMode="decimal" value={cfg.tcUsd ?? ""} placeholder="dólar de hoy" onChange={(e) => set({ tcUsd: num(e.target.value) || undefined })} /></div>
+          <div><div className="gx-lbl">Dólar de referencia (venta del banco)</div><input className="gx-field" inputMode="decimal" value={cfg.tcUsd ?? ""} placeholder="dólar de hoy" onChange={(e) => set({ tcUsd: num(e.target.value) || undefined })} /></div>
           <div><div className="gx-lbl">Aguinaldo: meses</div><input className="gx-field" value={(cfg.aguinaldo?.meses ?? []).join(",")} placeholder="6,12"
             onChange={(e) => set({ aguinaldo: { meses: e.target.value.split(",").map(Number).filter((n) => n >= 1 && n <= 12), pct: cfg.aguinaldo?.pct ?? 50 } })} /></div>
           <div><div className="gx-lbl">% del sueldo</div><input className="gx-field" inputMode="decimal" value={cfg.aguinaldo?.pct ?? 50}
