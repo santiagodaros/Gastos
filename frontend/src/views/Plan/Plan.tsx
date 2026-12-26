@@ -32,12 +32,6 @@ export default function Plan({ sub, onSub }: { sub: PlanSub; onSub: (s: PlanSub)
       .catch((e) => setError(e instanceof Error ? e.message : "Error al cargar"));
   }, []);
 
-  const meses = useMemo(() => {
-    if (!datos) return [];
-    return proyectarPlan({ inicio: cicloDe(new Date()), meses: horizonte, dolar: datos.dolar, ingresos: datos.ingresos,
-      fijos: datos.fijos, cuotas: datos.cuotas, gastosReales: datos.gastosReales, variableBase: datos.variableBase, cfg, extrasIng: datos.extrasIng, pagosMes: datos.pagosMes });
-  }, [datos, cfg, horizonte]);
-
   const base = useMemo(() => {
     if (!datos) return [];
     return proyectarPlan({ inicio: cicloDe(new Date()), meses: horizonte, dolar: datos.dolar, ingresos: datos.ingresos, fijos: datos.fijos, cuotas: datos.cuotas,
@@ -48,6 +42,21 @@ export default function Plan({ sub, onSub }: { sub: PlanSub; onSub: (s: PlanSub)
     const hoyISO = new Date().toISOString().slice(0, 10);
     return proyectarMetas({ base, metas: datos.metas, cfg, tc: cfg.tcUsd || datos.dolar, reales: datos.reales, hoyISO });
   }, [datos, base, cfg]);
+  const tienePlan = Object.keys(cfg.metasPlan ?? {}).length > 0;
+  const meses = useMemo(() => {
+    if (!datos) return [];
+    if (!tienePlan) return proyectarPlan({ inicio: cicloDe(new Date()), meses: horizonte, dolar: datos.dolar, ingresos: datos.ingresos,
+      fijos: datos.fijos, cuotas: datos.cuotas, gastosReales: datos.gastosReales, variableBase: datos.variableBase, cfg, extrasIng: datos.extrasIng, pagosMes: datos.pagosMes });
+    // con plan por meta, los aportes y el libre salen de ese plan (mismo cálculo que «Proyección metas»)
+    let acum = 0;
+    return base.map((b, i) => {
+      const m = resMetas.meses[i]; const aportes = m?.aportes ?? 0; const libre = m?.libreFinal ?? b.libre;
+      acum += libre;
+      return { ...b, aportes, libre, acumulado: acum, tasaAhorro: b.ingresos > 0 ? (aportes / b.ingresos) * 100 : 0,
+        faltaMeta: Math.max(0, (cfg.metaAhorro / 100) * b.ingresos - aportes) };
+    });
+  }, [datos, cfg, horizonte, base, resMetas, tienePlan]);
+
   const nombres = useMemo(() => new Map((datos?.metas ?? []).map((m) => [m.id, m.nombre] as [number, string])), [datos]);
 
   const sug = useMemo(() => (fondo && meses.length ? sugerirFondo(meses, fondo.acumulado, fondo.objetivo) : null), [fondo, meses]);
