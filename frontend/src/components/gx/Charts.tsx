@@ -65,3 +65,20 @@ export function AreaSaldo({ valores, labels, objetivo, color = "var(--g-teal-2)"
     </svg>
   );
 }
+
+/** Dona con total al centro. Los segmentos con v<=0 se ignoran. */
+export function Donut({ segs, size = 168, grosor = 20, children }: { segs: Seg[]; size?: number; grosor?: number; children?: React.ReactNode }) {
+  const vivos = segs.filter((s) => s.v > 0); const total = vivos.reduce((t, s) => t + s.v, 0) || 1;
+  const r = (size - grosor) / 2, c = 2 * Math.PI * r; let acc = 0;
+  return (
+    <div style={{ position: "relative", width: size, height: size, flexShrink: 0 }}>
+      <svg viewBox={`0 0 ${size} ${size}`} width={size} height={size} role="img" style={{ transform: "rotate(-90deg)" }}>
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--g-line)" strokeWidth={grosor} />
+        {vivos.map((s) => { const len = (s.v / total) * c; const el = (
+          <circle key={s.name} cx={size / 2} cy={size / 2} r={r} fill="none" stroke={s.color} strokeWidth={grosor} strokeDasharray={`${Math.max(0, len - 1.5)} ${c}`} strokeDashoffset={-acc}>
+            <title>{`${s.name}: ${arsK(s.v)} (${Math.round((s.v / total) * 100)}%)`}</title></circle>); acc += len; return el; })}
+      </svg>
+      <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", padding: grosor }}>{children}</div>
+    </div>
+  );
+}

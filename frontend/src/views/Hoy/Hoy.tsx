@@ -4,10 +4,11 @@ import { usePeriod } from "../../lib/period";
 import { cuotaEnMes } from "../../lib/finance";
 import { diasHasta, proximoCobro, rangoCiclo, resumenDeCompra, nombreMes, sumarMes } from "../../lib/ciclo";
 import { useState } from "react";
-import { ars, arsC, fechaCorta, numAR, usdC } from "../../components/gx/format";
+import { ars, arsC, arsK, fechaCorta, numAR, usdC } from "../../components/gx/format";
 import type { GxData } from "../../components/gx/useGx";
 import type { Tarjeta } from "../../api_client";
 import { useSobres } from "../../components/gx/useSobres";
+import { Donut } from "../../components/gx/Charts";
 
 export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngresosExtra, onSobres }: { gx: GxData; onVerMovs: () => void; onImportar: () => void; onResumenPagado: () => void; onIngresosExtra: () => void; onSobres: () => void }) {
   const { anio, mes, prev, next, isCurrent } = usePeriod();
@@ -23,7 +24,6 @@ export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngr
   const total = diasHasta(hasta) - diasHasta(desde) + 1;
   const quedan = Math.max(0, Math.min(total, dias));
   const disponible = r.balance;
-  const pctGastado = r.ingresos > 0 ? Math.min(100, ((r.total_gastos + r.ahorro) / r.ingresos) * 100) : 0;
   const tasaAhorro = r.ingresos > 0 ? (r.ahorro / r.ingresos) * 100 : 0;
   const porDia = isCurrent && quedan > 0 ? Math.max(0, disponible) / quedan : 0;
 
@@ -47,6 +47,13 @@ export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngr
     const compra = new Date(ref.getFullYear(), ref.getMonth() - 1, Math.min(t.dia_cierre, 28));
     return resumenDeCompra(compra, t.dia_cierre, t.dia_vencimiento);
   };
+
+  const torta = [
+    { name: "Resúmenes de tarjeta", v: r.gastos_resumenes, color: "#6366f1" }, { name: "Cuotas", v: r.cuotas, color: "#d97706" },
+    { name: "Gastos fijos", v: r.gastos_fijos, color: "#a78bfa" }, { name: "Gastos del mes", v: r.gastos_mensuales, color: "#0ea5e9" },
+    { name: "Ahorro en metas", v: r.ahorro, color: "#14b8a6" }, { name: "Te queda", v: Math.max(0, disponible), color: "#22c55e" },
+  ].filter((x) => x.v > 0);
+  const tortaTotal = torta.reduce((t, x) => t + x.v, 0) || 1;
 
   const fila = (t: string, v: number, color?: string, nota?: string, suave = false) => (
     <div className="gx-row" style={{ padding: "5px 0", opacity: suave ? 0.7 : 1 }}>
@@ -73,9 +80,10 @@ export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngr
             : <>Ciclo {desde.getDate()}/{desde.getMonth() + 1} → {hasta.getDate()}/{hasta.getMonth() + 1}</>}
         </div>
         {r.ingresos_a_cobrar > 0 && <div className="gx-sub">+ {ars(r.ingresos_a_cobrar)} a cobrar (no incluido)</div>}
-        <div className="gx-bar" style={{ marginTop: 12 }}><i style={{ width: `${pctGastado}%` }} /></div>
-        <div className="gx-row gx-sub" style={{ justifyContent: "space-between" }}>
-          <span>Gastos {ars(r.total_gastos)}</span><span>Ahorro {ars(r.ahorro)} ({tasaAhorro.toFixed(0)}%)</span>
+        <div className="gx-row" style={{ gap: 18, marginTop: 14, flexWrap: "wrap" }}>
+          <div><div className="gx-sub">Cobraste</div><b>{arsK(r.ingresos)}</b></div>
+          <div><div className="gx-sub">Gastaste</div><b>{arsK(r.total_gastos)}</b></div>
+          <div><div className="gx-sub">Ahorraste</div><b>{arsK(r.ahorro)} · {tasaAhorro.toFixed(0)}%</b></div>
         </div>
       </div>
 
@@ -83,6 +91,22 @@ export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngr
         <div className="gx-row" style={{ flexWrap: "wrap" }}><h2 className="gx-grow" style={{ margin: 0, minWidth: 180 }}>Desglose de {nombreMes(mes)}</h2>
           <button className="gx-tag" onClick={onIngresosExtra}>Ingresos extra</button>
           <button className="gx-tag" onClick={onResumenPagado}>Resumen pagado</button></div>
+        <div className="gx-row" style={{ gap: 20, flexWrap: "wrap", alignItems: "center", margin: "14px 0 6px", justifyContent: "center" }}>
+          <Donut segs={torta}>
+            <div className="gx-mute" style={{ fontSize: 11 }}>Te queda</div>
+            <b style={{ fontSize: 18, color: disponible < 0 ? "var(--g-rose)" : undefined }}>{arsK(disponible)}</b>
+          </Donut>
+          <div style={{ flex: "1 1 200px", minWidth: 200 }}>
+            {torta.map((x) => (
+              <div className="gx-row" key={x.name} style={{ padding: "4px 0" }}>
+                <span className="gx-dotkey" style={{ background: x.color, margin: "0 8px 0 0" }} />
+                <span className="gx-grow">{x.name}</span><b className="gx-num">{arsK(x.v)}</b>
+                <span className="gx-mute" style={{ width: 38, textAlign: "right", fontSize: 12 }}>{Math.round((x.v / tortaTotal) * 100)}%</span>
+              </div>))}
+            {r.ingresos_a_cobrar > 0 && <div className="gx-mute" style={{ fontSize: 12, marginTop: 4 }}>+ {arsK(r.ingresos_a_cobrar)} a cobrar (no incluido)</div>}
+          </div>
+        </div>
+        <details style={{ marginTop: 8 }}><summary className="gx-mute" style={{ cursor: "pointer" }}>Ver cuentas detalladas y controlar contra tu plata real</summary>
         {fila("Ingreso cobrado", r.ingresos, "var(--g-green)", `sueldo ${ars(r.sueldo)}${r.otros ? ` · otros ${ars(r.otros)}` : ""}${r.ingresos_extra_cobrados ? ` · extras ${ars(r.ingresos_extra_cobrados)}` : ""}`)}
         {r.ingresos_a_cobrar > 0 && fila("A cobrar (no suma todavía)", r.ingresos_a_cobrar, "var(--g-mute)", "se suma cuando lo marques cobrado; si va a metas, tampoco aumenta «Te queda»", true)}
         {r.resumenes.map((x, i) => (
@@ -114,6 +138,7 @@ export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngr
             ? <div className="gx-note">✅ Coincide con tu plata real.</div>
             : <div className="gx-note amber">Diferencia de <b>{arsC(dif)}</b>: {dif < 0 ? "la app muestra más de lo que tenés (falta cargar un gasto/resumen o sobra un ingreso)." : "tenés más que lo que muestra la app (falta cargar un ingreso o sobra un gasto)."}</div>;
         })()}
+        </details>
       </div>
 
       {isCurrent && <div id="hoy-cobro"><RepartoCobro /></div>}
@@ -128,8 +153,9 @@ export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngr
                 <span className="gx-num">{ars(e.gastado)}</span><span className="gx-mute">/ {ars(e.topeEfectivo)}</span></div>
               <div className={`gx-bar ${e.estado === "bad" ? "bad" : e.estado === "warn" ? "warn" : ""}`} style={{ marginTop: 8 }}>
                 <i style={{ width: `${Math.min(100, e.pct)}%` }} /></div>
-              <div className="gx-mute" style={{ marginTop: 4 }}>
-                {e.restante >= 0 ? `Quedan ${ars(e.restante)}` : `Te pasaste ${ars(-e.restante)}`}{isCurrent && e.ritmo === "adelantado" ? " · vas adelantado" : ""}</div>
+              <div className="gx-row" style={{ marginTop: 4, gap: 6 }}>
+                <span className={`gx-tag ${e.estado === "bad" ? "" : e.estado === "warn" ? "amber" : "green"}`}>{e.restante >= 0 ? `quedan ${ars(e.restante)}` : `+${ars(-e.restante)} de más`}</span>
+                {isCurrent && e.ritmo === "adelantado" && <span className="gx-tag amber">vas adelantado</span>}</div>
             </div>))}
         </div>
       )}
