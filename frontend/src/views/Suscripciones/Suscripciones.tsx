@@ -23,8 +23,12 @@ export default function Suscripciones() {
 
   const uc: UsdCfg = { ...USD_VACIO, ...(cfg.usd ?? {}) };
   const setUc = (patch: Partial<UsdCfg>) => { setCfg({ ...cfg, usd: { ...uc, ...patch } }); setDirty(true); };
-  const subs = getActiveFijosForMonth(datos.fijos, inicio.anio, inicio.mes).filter((f) => f.moneda === "USD").sort((a, b) => b.monto - a.monto);
-  const mensual = subs.reduce((s, f) => s + f.monto, 0);
+  // suscripciones activas hoy y las que arrancan en los próximos 3 meses (ej: ChatGPT desde febrero)
+  const porMes = [0, 1, 2, 3].map((k) => { const m = sumarMes(inicio, k); return getActiveFijosForMonth(datos.fijos, m.anio, m.mes).filter((f) => f.moneda === "USD"); });
+  const hoyIds = new Set(porMes[0].map((f) => f.grupo_id));
+  const subs = [...new Map(porMes.flat().map((f) => [f.grupo_id, f])).values()].sort((a, b) => b.monto - a.monto);
+  const desdeDe = (g: number) => { const k = porMes.findIndex((l) => l.some((f) => f.grupo_id === g)); return sumarMes(inicio, k); };
+  const mensual = Math.max(...porMes.map((l) => l.reduce((s, f) => s + f.monto, 0)));
   const anualUsd = uc.anuales.reduce((s, a) => s + a.usd, 0);
   const totalAnual = mensual * 12 + anualUsd;
   const ing = datos.ingresos.filter((r) => r.sueldo > 0).sort((a, b) => b.anio * 12 + b.mes - (a.anio * 12 + a.mes))[0];
@@ -63,7 +67,7 @@ export default function Suscripciones() {
         {subs.length === 0 && <div className="gx-empty">No hay gastos fijos en dólares este mes.<br />Cargalos en Gastos fijos con moneda USD.</div>}
         {subs.map((f) => (
           <div className="gx-sobre" key={f.id}>
-            <div className="gx-row"><b className="gx-grow">{f.nombre}</b><span className="gx-num">{usd(f.monto)}</span><span className="gx-mute" style={{ minWidth: 80, textAlign: "right" }}>{ars(f.monto * datos.dolar)}</span></div>
+            <div className="gx-row"><b className="gx-grow">{f.nombre}{!hoyIds.has(f.grupo_id) && <span className="gx-tag" style={{ marginLeft: 8 }}>desde {nombreMes(desdeDe(f.grupo_id).mes)}</span>}</b><span className="gx-num">{usd(f.monto)}</span><span className="gx-mute" style={{ minWidth: 80, textAlign: "right" }}>{ars(f.monto * datos.dolar)}</span></div>
             <div className="gx-bar" style={{ marginTop: 6 }}><i style={{ width: `${mensual > 0 ? (f.monto / mensual) * 100 : 0}%` }} /></div>
           </div>))}
       </div>
