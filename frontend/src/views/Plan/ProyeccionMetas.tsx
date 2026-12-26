@@ -43,6 +43,9 @@ export default function ProyeccionMetas({ base, res, nombres }: { base: PlanMes[
           {res.metas.map((r) => {
             const fin = r.saldos[r.saldos.length - 1] ?? r.saldoInicial;
             const llegada = r.llegada === null ? "no llega en el horizonte" : r.llegada === -1 ? "ya cumplida" : `llega en ${lbl(res.meses[r.llegada])}`;
+            const gastado = r.retiros.reduce((a, b) => a + b, 0);
+            const financiado = Math.max(0, fin) + gastado;
+            const pctFin = r.objetivo > 0 ? Math.min(100, (financiado / r.objetivo) * 100) : 0;
             const dif = r.realActual > 0 ? r.realActual - r.planActual : null;
             return (
               <div className="gx-plan-row" key={r.metaId}>
@@ -53,6 +56,11 @@ export default function ProyeccionMetas({ base, res, nombres }: { base: PlanMes[
                 </div>
                 <AreaSaldo valores={[r.saldoInicial, ...r.saldos.map((v) => Math.max(0, v))]} labels={["hoy", ...etiquetas]} objetivo={r.objetivo || undefined}
                   llegada={r.llegada === null ? null : r.llegada === -1 ? 0 : r.llegada + 1} fmt={(n) => fmtMeta(n, r.moneda)} />
+                {gastado > 0 && r.objetivo > 0 && (
+                  <div style={{ marginTop: 6 }}>
+                    <div className="gx-row gx-mute" style={{ fontSize: 12 }}><span className="gx-grow">Financiado {fmtMeta(financiado, r.moneda)} de {fmtMeta(r.objetivo, r.moneda)} · se gasta {fmtMeta(gastado, r.moneda)}</span><b>{Math.round(pctFin)}%</b></div>
+                    <div className="gx-bar" style={{ marginTop: 4 }}><i style={{ width: `${pctFin}%` }} /></div>
+                  </div>)}
                 {dif !== null && <div className="gx-mute gx-plan-det">Este mes: planificado {fmtMeta(r.planActual, r.moneda)} · depositado {fmtMeta(r.realActual, r.moneda)}{" "}
                   <b style={{ color: dif < 0 ? "var(--g-rose)" : "var(--g-teal)" }}>({dif >= 0 ? "+" : ""}{fmtMeta(dif, r.moneda)})</b></div>}
               </div>);
