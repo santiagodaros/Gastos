@@ -1,6 +1,6 @@
 import { cicloDe, parseISO, rangoCiclo, type Mes } from "./ciclo";
 
-export interface SobreIn { id: number; nombre: string; categoria: string; categorias?: string[] | null; monto: number; moneda: string }
+export interface SobreIn { id: number; nombre: string; categoria: string; categorias?: string[] | null; monto: number; moneda: string; topes_mes?: Record<string, number> | null }
 export interface GastoIn { id: number; monto: number; moneda: string; categoria: string; fecha?: string | null; mes: number; anio: number; tarjeta_id?: number | null }
 export interface MovIn { tipo: "compensacion" | "cierre"; sobre_origen: number | null; sobre_destino: number | null; monto: number; anio: number; mes: number }
 
@@ -43,7 +43,8 @@ export function estadoSobres(a: {
     const recibido = movs.filter((x) => x.tipo === "compensacion" && x.sobre_destino === s.id).reduce((t, x) => t + x.monto, 0);
     const cedido = movs.filter((x) => x.tipo === "compensacion" && x.sobre_origen === s.id).reduce((t, x) => t + x.monto, 0);
     const cerrado = movs.filter((x) => x.tipo === "cierre" && x.sobre_origen === s.id).reduce((t, x) => t + x.monto, 0);
-    const tope = s.moneda === "USD" ? s.monto * dolar : s.monto;
+    const base = s.topes_mes?.[`${ciclo.anio}-${ciclo.mes}`] ?? s.monto; // tope puntual de este mes, si lo hay
+    const tope = s.moneda === "USD" ? base * dolar : base;
     const topeEfectivo = tope + recibido - cedido;
     const gastado = gastadoEn(cats, ciclo);
     const credito = a.creditoIds ? gastadoEn(cats, ciclo, true) : 0;

@@ -17,7 +17,7 @@ export default function Cierre({ gx }: { gx: GxData }) {
 
   // Plan del mes: misma proyección, pero sin gastos reales para que "variables" sea el presupuesto (sobres)
   const plan = useMemo(() => datos ? proyectarPlan({ inicio: { anio, mes }, meses: 1, dolar: datos.dolar, ingresos: datos.ingresos, fijos: datos.fijos,
-    cuotas: datos.cuotas, gastosReales: new Map(), variableBase: datos.variableBase, cfg })[0] : null, [datos, cfg, anio, mes]);
+    cuotas: datos.cuotas, gastosReales: new Map(), variableBase: datos.variableBase, variableMes: datos.variableMes, cfg })[0] : null, [datos, cfg, anio, mes]);
 
   const sob = useSobres(gx, anio, mes);
   const r = gx.resumen;

@@ -23,7 +23,8 @@ export default function Sobres({ gx }: { gx: GxData }) {
   const alertas = est.filter((e) => e.estado !== "ok");
   const guardar = async () => {
     if (!edit?.nombre || !(edit.monto && edit.monto > 0) || !(edit.categorias?.length)) { toast.error("Poné nombre, tope y al menos una categoría"); return; }
-    const body = { nombre: edit.nombre, monto: edit.monto, moneda: edit.moneda ?? "ARS", categorias: edit.categorias, categoria: edit.categorias[0], orden: edit.orden ?? gx.sobres.length + 1 };
+    const body = { nombre: edit.nombre, monto: edit.monto, moneda: edit.moneda ?? "ARS", categorias: edit.categorias, categoria: edit.categorias[0], orden: edit.orden ?? gx.sobres.length + 1,
+      ...(edit.topes_mes !== undefined ? { topes_mes: edit.topes_mes && Object.keys(edit.topes_mes).length ? edit.topes_mes : null } : {}) };
     try { if (edit.id) await sobresApi.update(edit.id, body); else await sobresApi.create(body); setEdit(null); gx.reload(); reload(); }
     catch (e) { toast.error(e instanceof Error ? e.message : "No se pudo guardar"); }
   };
@@ -62,7 +63,7 @@ export default function Sobres({ gx }: { gx: GxData }) {
         const s = e.sobre; const clr = e.estado === "bad" ? "var(--g-rose)" : e.estado === "warn" ? "var(--g-amber)" : "var(--g-teal)";
         return (
           <div className="gx-card" key={s.id}>
-            <div className="gx-row"><b className="gx-grow">{s.nombre}</b>
+            <div className="gx-row"><b className="gx-grow">{s.nombre}{s.topes_mes?.[`${anio}-${mes}`] ? <span className="gx-tag" style={{ marginLeft: 8 }}>tope de este mes</span> : null}</b>
               <span className="gx-num">{ars(e.gastado)}</span><span className="gx-mute">/ {ars(e.topeEfectivo)}</span></div>
             <div className={`gx-bar ${e.estado === "bad" ? "bad" : e.estado === "warn" ? "warn" : ""}`} style={{ marginTop: 8 }}><i style={{ width: `${Math.min(100, e.pct)}%`, background: clr }} /></div>
             <div className="gx-mute" style={{ marginTop: 4 }}>
@@ -106,6 +107,12 @@ export default function Sobres({ gx }: { gx: GxData }) {
             <input className="gx-field" inputMode="decimal" placeholder="Tope mensual" value={edit.monto ?? ""} onChange={(e) => setEdit({ ...edit, monto: num(e.target.value) })} />
             <select className="gx-field" value={edit.moneda ?? "ARS"} onChange={(e) => setEdit({ ...edit, moneda: e.target.value })}><option>ARS</option><option>USD</option></select>
           </div>
+          {edit.id && (() => { const k = `${anio}-${mes}`; return (
+            <>
+              <div className="gx-lbl">Tope solo para {nombreMes(mes)} {anio} (vacío = el tope de siempre)</div>
+              <input className="gx-field" inputMode="decimal" placeholder="Ej: 50000" value={edit.topes_mes?.[k] ?? ""}
+                onChange={(e) => { const v = num(e.target.value); const t = { ...(edit.topes_mes ?? {}) }; if (v > 0) t[k] = v; else delete t[k]; setEdit({ ...edit, topes_mes: t }); }} />
+            </>); })()}
           <div className="gx-lbl">Categorías que consume</div>
           <div className="gx-chips">
             {gx.categorias.map((c) => { const on = edit.categorias?.includes(c.nombre);

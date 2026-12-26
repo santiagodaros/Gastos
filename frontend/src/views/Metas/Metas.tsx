@@ -63,7 +63,7 @@ export default function Metas() {
     Promise.all([planApi.datos(), planApi.getConfig()]).then(([d, c]) => {
       if (!Object.keys(c.metasPlan ?? {}).length) return;
       const base = proyectarPlan({ inicio: cicloDe(new Date()), meses: 24, dolar: d.dolar, ingresos: d.ingresos, fijos: d.fijos, cuotas: d.cuotas, gastosReales: d.gastosReales,
-        variableBase: d.variableBase, cfg: c, sinAportes: true, extrasIng: d.extrasIng, pagosMes: d.pagosMes });
+        variableBase: d.variableBase, variableMes: d.variableMes, cfg: c, sinAportes: true, extrasIng: d.extrasIng, pagosMes: d.pagosMes });
       setPlanRes(proyectarMetas({ base, metas: d.metas, cfg: c, tc: c.tcUsd || d.dolar, reales: d.reales, hoyISO: new Date().toISOString().slice(0, 10) }));
     }).catch(() => {});
   }, []);

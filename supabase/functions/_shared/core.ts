@@ -382,7 +382,7 @@ export function makeOps(db: Db, userId: string) {
       const credito = mias.filter((g: any) => g.tarjeta_id && creditos.has(g.tarjeta_id)).reduce((x: number, g: any) => x + pesos(g.monto, g.moneda, rate), 0);
       const recibido = movs.filter((x: any) => x.tipo === "compensacion" && x.sobre_destino === s.id).reduce((t: number, x: any) => t + x.monto, 0);
       const cedido = movs.filter((x: any) => x.tipo === "compensacion" && x.sobre_origen === s.id).reduce((t: number, x: any) => t + x.monto, 0);
-      const tope = pesos(s.monto, s.moneda, rate) + recibido - cedido;
+      const tope = pesos(s.topes_mes?.[`${mes.anio}-${mes.mes}`] ?? s.monto, s.moneda, rate) + recibido - cedido;
       const pct = tope > 0 ? (gastado / tope) * 100 : gastado > 0 ? 100 : 0;
       const esperado = tope * frac;
       return {
