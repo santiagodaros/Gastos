@@ -61,7 +61,7 @@ export default function Sobres({ gx }: { gx: GxData }) {
       {est.map((e) => {
         const s = e.sobre; const clr = e.estado === "bad" ? "var(--g-rose)" : e.estado === "warn" ? "var(--g-amber)" : "var(--g-teal)";
         return (
-          <div className="gx-card gx-sobre" key={s.id}>
+          <div className="gx-card" key={s.id}>
             <div className="gx-row"><b className="gx-grow">{s.nombre}</b>
               <span className="gx-num">{ars(e.gastado)}</span><span className="gx-mute">/ {ars(e.topeEfectivo)}</span></div>
             <div className={`gx-bar ${e.estado === "bad" ? "bad" : e.estado === "warn" ? "warn" : ""}`} style={{ marginTop: 8 }}><i style={{ width: `${Math.min(100, e.pct)}%`, background: clr }} /></div>

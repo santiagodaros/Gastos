@@ -74,6 +74,8 @@ export function getActiveFijosForMonth(fijos: GastoFijo[], anio: number, mes: nu
 // ─── Cuotas ──────────────────────────────────────────────────────────────────
 
 export function cuotaEnMes(c: Cuota, anio: number, mes: number): number {
+  // cuota_actual es la que corresponde al mes de inicio: antes de ese mes no se cobra nada (ya se pagó en resúmenes anteriores)
+  if ((anio - c.anio_inicio) * 12 + (mes - c.mes_inicio) < 0) return 0;
   const n =
     c.cuota_actual + (anio - c.anio_inicio) * 12 + (mes - c.mes_inicio);
   if (n < 1 || n > c.total_cuotas) return 0;
@@ -206,7 +208,7 @@ export function calcularProyeccion(
 
     for (const c of cuotas) {
       const numero = c.cuota_actual + (y * 12 + m) - (c.anio_inicio * 12 + c.mes_inicio);
-      if (numero >= 1 && numero <= c.total_cuotas) {
+      if (y * 12 + m >= c.anio_inicio * 12 + c.mes_inicio && numero >= 1 && numero <= c.total_cuotas) {
         const montoArs = c.moneda === "USD" ? c.monto_cuota * dolarRate : c.monto_cuota;
         totalArs += montoArs;
         cuotasDelMes.push({
