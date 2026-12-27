@@ -19,7 +19,7 @@ const PagoResumenSheet = lazy(() => import("./PagoResumenSheet"));
 const IngresosExtraSheet = lazy(() => import("./IngresosExtraSheet"));
 const ImportResumen = lazy(() => import("../ImportResumen"));
 import ThemeSwitch from "./ThemeSwitch";
-import { useGx } from "./useGx";
+import { limpiarCacheGx, useGx } from "./useGx";
 const Wishlist = lazy(() => import("../../views/Wishlist/Wishlist"));
 const CargaMasiva = lazy(() => import("../../views/CargaMasiva/CargaMasiva"));
 const Sobres = lazy(() => import("../../views/Sobres/Sobres"));
@@ -97,7 +97,8 @@ function Inner({ renderLegacy }: Props) {
   const [hoyIds, setHoyIds] = useState<string[]>([]);
   const { anio, mes } = usePeriod();
   const gx = useGx(anio, mes);
-  const { signOut } = useAuth();
+  const { signOut: signOutAuth } = useAuth();
+  const signOut = () => { limpiarCacheGx(); return signOutAuth(); };
   const { mode, setMode } = useTheme();
 
   // Las vistas viejas navegan con useNav(): se traducen a las pantallas actuales.
