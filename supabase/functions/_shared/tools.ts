@@ -150,6 +150,13 @@ export function makeTools(ops: Ops, origen: string): Tool[] {
       run: async (a) => { const m = mesDe(a); const r = await ops.registrarPagoResumen({ tarjeta: a.tarjeta, mes: m.mes, anio: m.anio, total_ars: a.total_ars, usd: a.usd, usd_origen: a.usd_origen, tc_compra: a.tc_compra, fecha_pago: a.fecha_pago }); return { ok: true, id: r.id, mes: `${nombreMes(m.mes)} ${m.anio}` }; },
     },
     {
+      name: "marcar_fijo_pagado",
+      description: "Marca un gasto fijo (psicología, gimnasio, inglés…) como pagado en un mes de cobro, o lo desmarca con pagado=false. No aplica a fijos que se pagan con tarjeta (van con el resumen).",
+      write: true,
+      input_schema: { type: "object", required: ["fijo"], properties: { ...mesProps, fijo: { type: "string", description: "Nombre aproximado del fijo" }, pagado: { type: "boolean" } } },
+      run: async (a) => ({ ok: true, ...(await ops.marcarFijoPagado(a.fijo, mesDe(a), a.pagado !== false)) }),
+    },
+    {
       name: "proximos_pagos",
       description: "Calendario de los próximos N días (30 por defecto): fijos con su día de cobro, vencimientos de resúmenes (monto estimado, pagado/pendiente), cobro del sueldo, plata a cobrar y fines de prueba gratis.",
       input_schema: { type: "object", properties: { dias: { type: "integer", minimum: 1, maximum: 90 } } },

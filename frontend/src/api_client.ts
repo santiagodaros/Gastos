@@ -1149,6 +1149,47 @@ export async function gastosPorCompra(desdeISO: string, hastaISO: string, anioDe
   return [...new Map(todos.map((g) => [g.id, g])).values()];
 }
 
+// ─── Cuentas (saldo real) ────────────────────────────────────────────────────
+
+export interface Cuenta { id: number; nombre: string; tipo: "liquida" | "inversion"; saldo: number; moneda: string; actualizado: string; nota?: string | null; orden: number }
+export type CuentaCreate = Omit<Cuenta, "id">;
+export const cuentasApi = {
+  list: async (): Promise<Cuenta[]> => {
+    const { data, error } = await supabase.from("cuentas").select("*").order("orden").order("id");
+    return error ? [] : (data ?? []).map((c) => ({ ...c, saldo: Number(c.saldo) })) as Cuenta[]; // sin crear → supabase/cuentas.sql
+  },
+  create: async (b: CuentaCreate): Promise<void> => {
+    const { error } = await supabase.from("cuentas").insert({ ...b, user_id: await uid() });
+    if (error) throw new Error(error.message.includes("cuentas") ? "Falta correr supabase/cuentas.sql" : error.message);
+  },
+  update: async (id: number, b: Partial<CuentaCreate>): Promise<void> => {
+    const { error } = await supabase.from("cuentas").update(b).eq("id", id);
+    if (error) throw new Error(error.message);
+  },
+  delete: async (id: number): Promise<void> => {
+    const { error } = await supabase.from("cuentas").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+  },
+};
+
+// ─── Fijos pagados ───────────────────────────────────────────────────────────
+
+export interface FijoPago { grupo_id: number; anio: number; mes: number; pagado_el: string }
+export const fijosPagosApi = {
+  list: async (anio: number, mes: number): Promise<FijoPago[]> => {
+    const { data, error } = await supabase.from("fijos_pagos").select("grupo_id, anio, mes, pagado_el").eq("anio", anio).eq("mes", mes);
+    return error ? [] : (data ?? []) as FijoPago[]; // tabla sin crear (supabase/fijos_pagos.sql) → nada pagado
+  },
+  marcar: async (grupo_id: number, anio: number, mes: number): Promise<void> => {
+    const { error } = await supabase.from("fijos_pagos").upsert({ user_id: await uid(), grupo_id, anio, mes, pagado_el: new Date().toISOString().slice(0, 10) }, { onConflict: "user_id,grupo_id,anio,mes" });
+    if (error) throw new Error(error.message.includes("fijos_pagos") ? "Falta correr supabase/fijos_pagos.sql" : error.message);
+  },
+  desmarcar: async (grupo_id: number, anio: number, mes: number): Promise<void> => {
+    const { error } = await supabase.from("fijos_pagos").delete().eq("grupo_id", grupo_id).eq("anio", anio).eq("mes", mes);
+    if (error) throw new Error(error.message);
+  },
+};
+
 // ─── Wishlist ────────────────────────────────────────────────────────────────
 
 export interface WishItem {
