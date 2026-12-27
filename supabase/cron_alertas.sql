@@ -18,3 +18,15 @@ select cron.schedule(
   $$
 );
 -- Para desactivarlo:  select cron.unschedule('gastos-alertas-diarias');
+
+-- Repaso de las 21:00 AR (00:00 UTC): qué cargaste hoy, bandeja por confirmar y pregunta «¿cargaste todo?».
+select cron.schedule(
+  'gastos-repaso-diario',
+  '0 0 * * *',
+  $$
+  select net.http_post(
+    url := 'https://miiesbxfimxdszwubqpy.supabase.co/functions/v1/telegram-bot?task=repaso&secret=TU_CRON_SECRET'
+  );
+  $$
+);
+-- Para desactivarlo:  select cron.unschedule('gastos-repaso-diario');

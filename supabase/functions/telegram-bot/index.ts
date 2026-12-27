@@ -401,6 +401,26 @@ async function alertar(chatId: string, refTabla: string, refId: number, titulo: 
   await ops.notificar(titulo, texto.replace(/<[^>]+>/g, "").slice(0, 140), refTabla, refId);
 }
 
+/** 21:00 AR: qué cargaste hoy, lo que espera en «Por confirmar» y la pregunta «¿cargaste todo?». */
+async function runRepaso() {
+  if (!ALLOWED_CHAT_ID) return;
+  const h = hoyAR();
+  const { data } = await db.from("gastos_mensuales").select("nombre, monto, moneda, categoria").eq("user_id", APP_USER_ID).eq("fecha", isoYMD(h)).order("id");
+  const { count: pend } = await db.from("gastos_pendientes").select("id", { count: "exact", head: true }).eq("user_id", APP_USER_ID).eq("estado", "pendiente");
+  const rate = await ops.dolar();
+  const total = (data ?? []).reduce((a: number, g: any) => a + (g.moneda === "USD" ? g.monto * rate : g.monto), 0);
+  let t = `🌙 <b>Repaso del día</b>\n`;
+  t += data?.length
+    ? `Cargaste <b>${data.length}</b> ${data.length === 1 ? "movimiento" : "movimientos"} por <b>${fmtArs(total)}</b>:\n${data.slice(0, 6).map((g: any) => `• ${esc(g.nombre)} · ${fmtMonto(g.monto, g.moneda)}`).join("\n")}${data.length > 6 ? `\n… y ${data.length - 6} más` : ""}`
+    : `Hoy no cargaste nada.`;
+  if (pend) t += `\n\n📥 Tenés <b>${pend}</b> por confirmar en la app (Hoy → Por confirmar).`;
+  t += `\n\n¿Te falta algo? Mandámelo así: <code>café 3500</code>`;
+  const kb = { inline_keyboard: [[{ text: "✅ Está todo", callback_data: "d:ok" }, { text: "➕ Me falta cargar", callback_data: "d:mas" }]] };
+  if (await yaAlertado("repaso_diario", h.y * 10000 + h.m * 100 + h.d)) return;
+  await sendMessage(ALLOWED_CHAT_ID, t, kb);
+  await ops.notificar("Repaso del día", t.replace(/<[^>]+>/g, "").slice(0, 140), "repaso_diario", h.y * 10000 + h.m * 100 + h.d);
+}
+
 async function runDailyChecks() {
   if (!ALLOWED_CHAT_ID) return;
   const chatId = ALLOWED_CHAT_ID;
@@ -476,11 +496,11 @@ async function runDailyChecks() {
 // ── Entry point ───────────────────────────────────────────────
 Deno.serve(async (req) => {
   const url = new URL(req.url);
-  if (url.searchParams.get("task") === "cron") {
+  if (url.searchParams.get("task") === "cron" || url.searchParams.get("task") === "repaso") {
     const sec = url.searchParams.get("secret") ?? "";
     const okCron = (CRON_SECRET.length >= 16 && sec === CRON_SECRET) || (WEBHOOK_SECRET && sec === WEBHOOK_SECRET) || (!WEBHOOK_SECRET && !CRON_SECRET);
     if (!okCron) return new Response("forbidden", { status: 401 });
-    try { await runDailyChecks(); } catch (e) { console.error("cron:", (e as Error).message); }
+    try { if (url.searchParams.get("task") === "repaso") await runRepaso(); else await runDailyChecks(); } catch (e) { console.error("cron:", (e as Error).message); }
     return new Response("ok");
   }
   if (WEBHOOK_SECRET && req.headers.get("x-telegram-bot-api-secret-token") !== WEBHOOK_SECRET) return new Response("forbidden", { status: 401 });
@@ -498,6 +518,10 @@ Deno.serve(async (req) => {
         await answerCallback(cq.id, "Deshecho ✓");
         if (cq.message?.chat?.id && cq.message?.message_id) await editMessageText(cq.message.chat.id, cq.message.message_id, "🗑️ <i>Deshecho y eliminado.</i>");
       } catch (e) { await answerCallback(cq.id, "Error: " + (e as Error).message); }
+    } else if (action === "d") {
+      const cid = cq.message?.chat?.id; const mid = cq.message?.message_id;
+      if (code === "ok") { await answerCallback(cq.id, "Perfecto 👌"); if (cid && mid) await editMessageText(cid, mid, "🌙 <b>Repaso del día</b>\n✅ Todo cargado. ¡Buenas noches!"); }
+      else { await answerCallback(cq.id); if (cid) await sendMessage(cid, "Dale, mandame lo que falta, uno por línea:\n<code>café 3500</code>\n<code>super 24500 visa</code>"); }
     } else if (action === "p" && idStr) {
       const pid = parseInt(idStr); const cid = cq.message?.chat?.id; const mid = cq.message?.message_id;
       try {
