@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { House, Receipt, ChartNoAxesCombined, PiggyBank, ClipboardCheck, Upload, ShoppingBag, Globe, Wallet, CalendarClock, CreditCard, Banknote, History, FileText, Settings, Ellipsis, LogOut, ChevronRight, type LucideIcon } from "lucide-react";
 import { NavContext } from "../../lib/nav";
 import { PeriodProvider, usePeriod } from "../../lib/period";
@@ -7,19 +7,19 @@ import { useTheme } from "../../lib/theme";
 import type { ViewId } from "../Sidebar";
 import Hoy from "../../views/Hoy/Hoy";
 import Movimientos from "../../views/Movimientos/Movimientos";
-import Plan from "../../views/Plan/Plan";
-import Ahorro from "../../views/Ahorro/Ahorro";
-import Cierre from "../../views/Cierre/Cierre";
-import Suscripciones from "../../views/Suscripciones/Suscripciones";
+const Plan = lazy(() => import("../../views/Plan/Plan"));
+const Ahorro = lazy(() => import("../../views/Ahorro/Ahorro"));
+const Cierre = lazy(() => import("../../views/Cierre/Cierre"));
+const Suscripciones = lazy(() => import("../../views/Suscripciones/Suscripciones"));
 import QuickSheet from "./QuickSheet";
-import PagoResumenSheet from "./PagoResumenSheet";
-import IngresosExtraSheet from "./IngresosExtraSheet";
-import ImportResumen from "../ImportResumen";
+const PagoResumenSheet = lazy(() => import("./PagoResumenSheet"));
+const IngresosExtraSheet = lazy(() => import("./IngresosExtraSheet"));
+const ImportResumen = lazy(() => import("../ImportResumen"));
 import ThemeSwitch from "./ThemeSwitch";
 import { useGx } from "./useGx";
-import Wishlist from "../../views/Wishlist/Wishlist";
-import CargaMasiva from "../../views/CargaMasiva/CargaMasiva";
-import Sobres from "../../views/Sobres/Sobres";
+const Wishlist = lazy(() => import("../../views/Wishlist/Wishlist"));
+const CargaMasiva = lazy(() => import("../../views/CargaMasiva/CargaMasiva"));
+const Sobres = lazy(() => import("../../views/Sobres/Sobres"));
 import "../../styles/gx.css";
 
 type GxView = "hoy" | "movs" | "plan" | "ahorro" | "cierre" | "subs" | "sobres" | "carga" | "wishlist" | Exclude<ViewId, "dashboard" | "metas">;
@@ -160,7 +160,7 @@ function Inner({ renderLegacy }: Props) {
   return (
     <NavContext.Provider value={go}>
       <div className="gx">
-        <div className="gx-wrap">{body}</div>
+        <div className="gx-wrap"><Suspense fallback={<div className="gx-empty">Cargando…</div>}>{body}</Suspense></div>
         {!MORE_IDS.has(view) && !mobileMore && view !== "ahorro" && <button className="gx-fab" aria-label="Cargar gasto" onClick={() => setSheet(true)}>+</button>}
         <nav className="gx-tabs" aria-label="Navegación">
           <div className="gx-brand gx-only-desk">Gastos</div>
@@ -176,10 +176,12 @@ function Inner({ renderLegacy }: Props) {
             <button className="gx-tab gx-tab--quiet" onClick={signOut}><LogOut size={18} strokeWidth={1.75} /><span>Cerrar sesión</span></button>
           </div>
         </nav>
+        <Suspense fallback={null}>
         {pagando && <PagoResumenSheet anio={anio} mes={mes} tarjetas={gx.tarjetas} gastos={gx.gastos} onClose={() => setPagando(false)} onSaved={() => gx.reload()} />}
         {extras && <IngresosExtraSheet anio={anio} mes={mes} onClose={() => setExtras(false)} onSaved={() => gx.reload()} />}
         {importando && <ImportResumen anio={anio} mes={mes} onClose={() => setImportando(false)} onApplied={() => gx.reload()} />}
         {sheet && <QuickSheet gx={gx} onClose={() => setSheet(false)} onSaved={() => { setSheet(false); gx.reload(); }} />}
+        </Suspense>
       </div>
     </NavContext.Provider>
   );

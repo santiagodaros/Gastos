@@ -1,2 +1,2 @@
-declare const _default: import("vite").UserConfigFnPromise;
+declare const _default: import("vitest/config").UserConfigExport;
 export default _default;

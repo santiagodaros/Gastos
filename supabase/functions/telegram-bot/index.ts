@@ -25,6 +25,7 @@ const BOT_TOKEN         = Deno.env.get("TELEGRAM_BOT_TOKEN")!;
 const ALLOWED_CHAT_ID   = Deno.env.get("TELEGRAM_ALLOWED_CHAT_ID") ?? "";
 const APP_USER_ID       = Deno.env.get("APP_USER_ID")!;
 const WEBHOOK_SECRET    = Deno.env.get("TELEGRAM_WEBHOOK_SECRET") ?? "";
+const CRON_SECRET       = Deno.env.get("CRON_SECRET") ?? ""; // secreto propio del cron de alertas (no el del webhook de Telegram)
 const ANTHROPIC_KEY     = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
 const LLM_MODEL         = Deno.env.get("BOT_LLM_MODEL") ?? "claude-haiku-5-5";
 
@@ -477,7 +478,9 @@ async function runDailyChecks() {
 Deno.serve(async (req) => {
   const url = new URL(req.url);
   if (url.searchParams.get("task") === "cron") {
-    if (WEBHOOK_SECRET && url.searchParams.get("secret") !== WEBHOOK_SECRET) return new Response("forbidden", { status: 401 });
+    const sec = url.searchParams.get("secret") ?? "";
+    const okCron = (CRON_SECRET.length >= 16 && sec === CRON_SECRET) || (WEBHOOK_SECRET && sec === WEBHOOK_SECRET) || (!WEBHOOK_SECRET && !CRON_SECRET);
+    if (!okCron) return new Response("forbidden", { status: 401 });
     try { await runDailyChecks(); } catch (e) { console.error("cron:", (e as Error).message); }
     return new Response("ok");
   }
