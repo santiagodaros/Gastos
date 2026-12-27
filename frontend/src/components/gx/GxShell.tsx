@@ -1,5 +1,6 @@
 import { Fragment, Suspense, lazy, useEffect, useState } from "react";
 import { House, Receipt, ChartNoAxesCombined, PiggyBank, ClipboardCheck, Upload, ShoppingBag, Globe, Wallet, CalendarClock, CreditCard, Banknote, History, FileText, Settings, Ellipsis, LogOut, ChevronRight, Plus, type LucideIcon } from "lucide-react";
+import { pendientesApi, type PendienteGasto } from "../../api_client";
 import { NavContext } from "../../lib/nav";
 import { actualizarBadge, pendientes, vaciar } from "../../lib/cola";
 import { useToast } from "../Toast";
@@ -83,6 +84,8 @@ function Inner({ renderLegacy }: Props) {
   const [mobileMore, setMobileMore] = useState(false); // en celular, «Más» abre la lista
   const [sheet, setSheet] = useState(false);
   const [inicialSheet, setInicialSheet] = useState("");
+  const [pendActual, setPendActual] = useState<PendienteGasto | null>(null);
+  const [recargaPend, setRecargaPend] = useState(0);
   const [pend, setPend] = useState(pendientes());
   const toast = useToast();
   const [importando, setImportando] = useState(false);
@@ -169,7 +172,7 @@ function Inner({ renderLegacy }: Props) {
         <button className="gx-more-item" onClick={signOut} style={{ marginTop: 10 }}><span className="gx-mi"><LogOut size={20} strokeWidth={1.75} /></span><span className="gx-grow">Cerrar sesión</span></button>
       </div>
     </>);
-  else if (view === "hoy") body = <Hoy gx={gx} onVerMovs={() => pick("movs")} onImportar={() => setImportando(true)} onResumenPagado={() => setPagando(true)} onIngresosExtra={() => setExtras(true)} onSobres={() => pick("sobres")} />;
+  else if (view === "hoy") body = <Hoy recargaPend={recargaPend} onConfirmarPend={(p) => { setPendActual(p); setInicialSheet(`${p.monto == null ? "" : String(p.monto).replace(".", ",")}${p.moneda === "USD" ? " usd" : ""} ${p.comercio ?? ""}${p.tarjeta_id ? ` con ${gx.tarjetas.find((t) => t.id === p.tarjeta_id)?.nombre ?? ""}` : ""}`.trim()); setSheet(true); }} gx={gx} onVerMovs={() => pick("movs")} onImportar={() => setImportando(true)} onResumenPagado={() => setPagando(true)} onIngresosExtra={() => setExtras(true)} onSobres={() => pick("sobres")} />;
   else if (view === "movs") body = <Movimientos gx={gx} onImportar={() => setImportando(true)} onResumenPagado={() => setPagando(true)} />;
   else if (view === "plan") body = <Plan sub={planSub} onSub={setPlanSub} />;
   else if (view === "wishlist") body = <>{backChip}<Wishlist gx={gx} /></>;
@@ -209,7 +212,7 @@ function Inner({ renderLegacy }: Props) {
         {pagando && <PagoResumenSheet anio={anio} mes={mes} tarjetas={gx.tarjetas} gastos={gx.gastos} onClose={() => setPagando(false)} onSaved={() => gx.reload()} />}
         {extras && <IngresosExtraSheet anio={anio} mes={mes} onClose={() => setExtras(false)} onSaved={() => gx.reload()} />}
         {importando && <ImportResumen anio={anio} mes={mes} onClose={() => setImportando(false)} onApplied={() => gx.reload()} />}
-        {sheet && <QuickSheet gx={gx} inicial={inicialSheet} onClose={() => { setSheet(false); setInicialSheet(""); }} onSaved={() => { setSheet(false); setInicialSheet(""); setPend(pendientes()); gx.reload(); }} />}
+        {sheet && <QuickSheet gx={gx} inicial={inicialSheet} onClose={() => { setSheet(false); setInicialSheet(""); setPendActual(null); }} onSaved={() => { if (pendActual) pendientesApi.marcar(pendActual.id, "confirmado").finally(() => setRecargaPend((n) => n + 1)); setPendActual(null); setSheet(false); setInicialSheet(""); setPend(pendientes()); gx.reload(); }} />}
         </Suspense>
       </div>
     </NavContext.Provider>

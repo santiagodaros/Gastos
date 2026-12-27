@@ -1203,6 +1203,18 @@ export interface WishItem {
   cuando: string | null;            // YYYY-MM-01
   pago: string; cuotas: number; estado: "pendiente" | "comprado"; nota?: string | null; url?: string | null;
 }
+export interface PendienteGasto { id: number; texto: string; monto: number | null; moneda: string; comercio: string | null; categoria: string | null; fecha: string | null; tarjeta_id: number | null; origen: string; estado: "pendiente" | "confirmado" | "descartado" }
+export const pendientesApi = {
+  list: async (): Promise<PendienteGasto[]> => {
+    const { data, error } = await supabase.from("gastos_pendientes").select("*").eq("estado", "pendiente").order("id");
+    if (error) return []; // la tabla puede no existir todavía (supabase/pendientes.sql)
+    return (data ?? []) as PendienteGasto[];
+  },
+  marcar: async (id: number, estado: "confirmado" | "descartado"): Promise<void> => {
+    const { error } = await supabase.from("gastos_pendientes").update({ estado }).eq("id", id);
+    if (error) throw new Error(error.message);
+  },
+};
 export type WishItemCreate = Omit<WishItem, "id">;
 export const wishlistApi = {
   list: async (): Promise<WishItem[]> => {

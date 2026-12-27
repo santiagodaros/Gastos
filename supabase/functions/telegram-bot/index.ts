@@ -17,6 +17,7 @@ import {
   norm, parseMonto, sumarMes, ultimoHabil, type Mes, type Tarjeta,
 } from "../_shared/core.ts";
 import { makeTools } from "../_shared/tools.ts";
+import { confirmarPendiente, descartarPendiente } from "../_shared/pendiente.ts";
 import { MONEDA_TOKENS, isNumeric, parseGastoTexto } from "../_shared/captura.ts";
 import { cargarPendiente, conciliarResumen, leerResumen, type Pendiente } from "../_shared/resumen.ts";
 
@@ -496,6 +497,15 @@ Deno.serve(async (req) => {
         await ops.borrar(code === "c" ? "cuotas" : "gasto", parseInt(idStr));
         await answerCallback(cq.id, "Deshecho ✓");
         if (cq.message?.chat?.id && cq.message?.message_id) await editMessageText(cq.message.chat.id, cq.message.message_id, "🗑️ <i>Deshecho y eliminado.</i>");
+      } catch (e) { await answerCallback(cq.id, "Error: " + (e as Error).message); }
+    } else if (action === "p" && idStr) {
+      const pid = parseInt(idStr); const cid = cq.message?.chat?.id; const mid = cq.message?.message_id;
+      try {
+        if (code === "ok") {
+          const g = await confirmarPendiente(db, APP_USER_ID, ops, pid);
+          await answerCallback(cq.id, "Cargado ✓");
+          if (cid && mid) await editMessageText(cid, mid, `✅ <b>Confirmado</b>: ${esc(g.nombre)} · ${esc(g.categoria)}\n📅 Impacta en ${mesTxt(g.impacto.mes)}`);
+        } else { await descartarPendiente(db, APP_USER_ID, pid); await answerCallback(cq.id, "Descartado"); if (cid && mid) await editMessageText(cid, mid, "🗑️ <i>Descartado.</i>"); }
       } catch (e) { await answerCallback(cq.id, "Error: " + (e as Error).message); }
     } else if (action === "r" && code) {
       try {
