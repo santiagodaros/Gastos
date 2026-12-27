@@ -10,7 +10,7 @@
 }
 .gx *{box-sizing:border-box}
 .gx{overflow-x:clip}
-.gx-field[type=date]{min-width:0;max-width:100%;-webkit-appearance:none;appearance:none;text-align:left}
+.gx-field[type=date],.gx-field[type=month],.gx-field[type=time]{min-width:0;max-width:100%;-webkit-appearance:none;appearance:none;text-align:left}
 /* El reset deja html/body/#root con overflow:hidden y alto fijo: con la UI nueva el que scrollea es el documento
    (en iOS el alto fijo + position:fixed dejaba la pantalla "corrida"). */
 html:has(.gx),body:has(.gx),#root:has(.gx){height:auto;min-height:100%;overflow:visible}
@@ -102,7 +102,12 @@ html:has(.gx){-webkit-text-size-adjust:100%}
 .gx-stack i{display:block;height:100%}
 .gx-plan-det{font-size:12.5px;line-height:1.5}
 .gx-dotkey{display:inline-block;width:9px;height:9px;border-radius:50%;margin:0 4px 0 8px}
-.gx-edit-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;align-items:center}
+.gx-edit-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:8px;align-items:end;padding:6px 0;border-top:1px solid var(--g-line)}
+.gx-edit-row:first-of-type{border-top:0}
+.gx-edit-row>*{min-width:0}
+.gx-edit-row .gx-field{width:100%;max-width:100%}
+.gx-edit-row label{display:flex;align-items:center;gap:6px}
+.gx-edit-row .gx-chip{justify-self:start}
 .gx-edit-row .gx-field{margin:4px 0}
 @media (min-width:900px){.gx-sum{grid-template-columns:1fr 1fr}}
 .gx-sum>.gx-card{margin-bottom:14px}
@@ -199,3 +204,7 @@ html:has(.gx){-webkit-text-size-adjust:100%}
 
 /* entrada suave de cada pantalla (respeta «reducir movimiento») */
 @media (prefers-reduced-motion:no-preference){.gx-wrap>*{animation:gxfade .22s ease-out}}
+
+/* campos con etiqueta chica dentro de las filas de edición */
+.gx-mini{display:block}.gx-mini>span{display:block;font-size:11px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--g-mute);margin-top:2px}
+.gx-edit-row .gx-mini{display:block}

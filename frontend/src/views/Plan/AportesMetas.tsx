@@ -56,8 +56,8 @@ export default function AportesMetas({ metas, cfg, set, dirty, guardar }: {
         {t.tipo !== "excedente" && <select className="gx-field" value={t.moneda} onChange={(e) => upd({ moneda: e.target.value as "ARS" | "USD" })}><option>ARS</option><option>USD</option></select>}
         {t.tipo === "excedente" && <select className="gx-field" value={t.fuente ?? "libre"} onChange={(e) => upd({ fuente: e.target.value as "libre" | "extras" })}>
           <option value="libre">Todo lo libre</option><option value="extras">Solo lo que sobre de extras</option></select>}
-        <input className="gx-field" type="month" value={ym(t.desde)} onChange={(e) => { const v = parseYm(e.target.value); if (v) upd({ desde: v }); }} />
-        {t.tipo !== "unico" && <input className="gx-field" type="month" value={ym(t.hasta)} onChange={(e) => upd({ hasta: parseYm(e.target.value) })} />}
+        <label className="gx-mini"><span>{t.tipo === "unico" ? "Mes" : "Desde"}</span><input className="gx-field" type="month" value={ym(t.desde)} onChange={(e) => { const v = parseYm(e.target.value); if (v) upd({ desde: v }); }} /></label>
+        {t.tipo !== "unico" && <label className="gx-mini"><span>Hasta</span><input className="gx-field" type="month" value={ym(t.hasta)} onChange={(e) => upd({ hasta: parseYm(e.target.value) })} /></label>}
         <label className="gx-mute" style={{ fontSize: 12 }}><input type="checkbox" checked={!!t.hastaObjetivo} onChange={(e) => upd({ hastaObjetivo: e.target.checked })} /> hasta completar</label>
         <button className="gx-chip" onClick={() => put(id, { ...c, tramos: c.tramos.filter((x) => x.id !== t.id) })}>✕</button>
         <span style={{ display: "none" }}>{mon}</span>
@@ -102,7 +102,7 @@ export default function AportesMetas({ metas, cfg, set, dirty, guardar }: {
               return (
                 <div className="gx-edit-row" key={r.id}>
                   <input className="gx-field" inputMode="decimal" value={r.monto} onChange={(e) => upd({ monto: num(e.target.value) })} />
-                  <input className="gx-field" type="month" value={ym(r.en)} onChange={(e) => { const v = parseYm(e.target.value); if (v) upd({ en: v }); }} />
+                  <label className="gx-mini"><span>Mes</span><input className="gx-field" type="month" value={ym(r.en)} onChange={(e) => { const v = parseYm(e.target.value); if (v) upd({ en: v }); }} /></label>
                   <input className="gx-field" value={r.motivo} placeholder="Motivo" onChange={(e) => upd({ motivo: e.target.value })} />
                   <button className="gx-chip" onClick={() => put(m.id, { ...c, retiros: c.retiros.filter((x) => x.id !== r.id) })}>✕</button>
                 </div>);
