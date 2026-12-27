@@ -226,7 +226,7 @@ export default function Cuotas() {
                     return (
                       <tr key={item.id} style={{ opacity: item.activa ? 1 : 0.45 }}>
                         <td>
-                          <span style={{ color: "var(--text-primary)", fontWeight: "var(--font-medium)" }}>{item.nombre}</span>
+                          <span style={{ color: "var(--text-primary)", fontWeight: "var(--font-medium)" }}>{categorias.find((c) => c.nombre === item.categoria)?.icono ?? ""} {item.nombre}</span>
                           {item.comprobante_url && (
                             <button onClick={() => setViewPath(item.comprobante_url!)} title="Ver comprobante" style={{ marginLeft: 6, background: "none", border: "none", cursor: "pointer" }}>📎</button>
                           )}

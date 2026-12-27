@@ -276,7 +276,7 @@ export default function GastosMensuales() {
                       const cat = categorias.find((c) => c.nombre === item.categoria);
                       return (
                         <span className="badge badge--neutral" style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
-                          {cat && <span style={{ width: 8, height: 8, borderRadius: "50%", background: cat.color, flexShrink: 0 }} />}
+                          {cat?.icono ? <span style={{ fontSize: 13 }}>{cat.icono}</span> : cat && <span style={{ width: 8, height: 8, borderRadius: "50%", background: cat.color, flexShrink: 0 }} />}
                           {item.categoria}
                         </span>
                       );
