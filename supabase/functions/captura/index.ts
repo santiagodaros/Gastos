@@ -12,10 +12,12 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { cap, fmtMonto, makeOps, mesActual, nombreMes } from "../_shared/core.ts";
 import { parseGastoTexto } from "../_shared/captura.ts";
-import { avisarPendiente, crearPendiente, pareceConsumo } from "../_shared/pendiente.ts";
+import { avisarPendiente, crearPendiente, crearPendienteLeido, pareceConsumo } from "../_shared/pendiente.ts";
 
 const TOKEN = Deno.env.get("CAPTURA_TOKEN") ?? "";
 const USER_ID = Deno.env.get("APP_USER_ID") ?? "";
+const ANTHROPIC_KEY = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
+const LLM_MODEL = Deno.env.get("BOT_LLM_MODEL") ?? "claude-haiku-5-5";
 const db = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false, autoRefreshToken: false } });
 const ops = makeOps(db, USER_ID);
 
@@ -71,8 +73,31 @@ Deno.serve(async (req) => {
   if (req.method !== "POST") return json({ error: "método no permitido" }, 405);
   let body: any;
   try { body = await req.json(); } catch { return json({ error: "JSON inválido" }, 400); }
+  // Captura de pantalla (compra, ticket, notificación): un modelo con visión lee el total pagado y queda «por confirmar».
+  if (body?.imagen) {
+    if (!ANTHROPIC_KEY) return json({ ok: false, error: "sin_clave", mensaje: "Falta activar la lectura de imágenes (ANTHROPIC_API_KEY en Supabase)." }, 503);
+    const b64 = String(body.imagen).replace(/^data:[^,]+,/, "").replace(/\s+/g, "");
+    if (b64.length < 100 || b64.length > 6_000_000) return json({ ok: false, error: "imagen inválida o demasiado grande" }, 400);
+    try {
+      const r = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST", headers: { "x-api-key": ANTHROPIC_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+        body: JSON.stringify({ model: LLM_MODEL, max_tokens: 300, messages: [{ role: "user", content: [
+          { type: "image", source: { type: "base64", media_type: String(body.formato ?? "image/jpeg"), data: b64 } },
+          { type: "text", text: `Es una captura de pantalla de un gasto: una notificación de pago o consumo, un comprobante, el detalle de una compra (por ejemplo Mercado Libre) o un ticket. Respondé SOLO un JSON: {"comercio":string|null,"monto":number|null,"moneda":"ARS"|"USD","fecha":"YYYY-MM-DD"|null,"ultimos4":string|null,"tarjeta":string|null,"error":string|null}. "monto" es el TOTAL efectivamente pagado (con envío e impuestos incluidos), en número sin símbolos; no uses saldo disponible, límite ni el valor de una sola cuota. "ultimos4" son los 4 últimos dígitos de la tarjeta si se ven. Si no es un gasto legible, poné {"error":"motivo"}. Hoy es ${new Date().toISOString().slice(0, 10)}.` },
+        ] }] }),
+      });
+      const data = await r.json();
+      const txt: string = data?.content?.[0]?.text ?? "";
+      const j = JSON.parse(txt.slice(txt.indexOf("{"), txt.lastIndexOf("}") + 1));
+      if (j.error && !(j.monto > 0)) return json({ ok: false, mensaje: `No pude leer un gasto en la imagen (${String(j.error).slice(0, 80)}).` });
+      const c = await crearPendienteLeido(db, USER_ID, ops, { texto: `Captura: ${j.comercio ?? "?"} ${j.monto ?? ""}`, monto: Number(j.monto) > 0 ? Number(j.monto) : null, moneda: j.moneda === "USD" ? "USD" : "ARS", comercio: j.comercio ? String(j.comercio).slice(0, 60) : null, fecha: /^\d{4}-\d{2}-\d{2}$/.test(j.fecha ?? "") ? j.fecha : null, ultimos4: /^\d{4}$/.test(j.ultimos4 ?? "") ? j.ultimos4 : null, tarjeta: j.tarjeta ?? null }, "captura");
+      await avisarPendiente(Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "", Deno.env.get("TELEGRAM_ALLOWED_CHAT_ID") ?? "", c.id, c);
+      return json({ ok: true, pendiente: true, id: c.id, mensaje: `Quedó por confirmar${c.monto ? `: ${fmtMonto(c.monto, c.moneda)}${c.comercio ? ` en ${c.comercio}` : ""}` : " (no pude leer el monto)"}. Confirmalo en la app o en Telegram.`, candidato: c });
+    } catch (e) { return json({ ok: false, mensaje: `No pude leer la imagen: ${(e as Error).message}` }, 500); }
+  }
+
   const texto = String(body?.texto ?? "").trim();
-  if (!texto) return json({ error: "Falta «texto»" }, 400);
+  if (!texto) return json({ error: "Falta «texto» o «imagen»" }, 400);
 
   // Aviso de consumo (SMS del banco, mail, notificación): va a la bandeja «por confirmar» en vez de cargarse directo.
   // Se activa con "pendiente": true, o solo si el texto parece el aviso de una compra.

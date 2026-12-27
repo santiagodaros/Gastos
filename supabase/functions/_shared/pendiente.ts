@@ -8,7 +8,11 @@ export const pareceConsumo = (t: string) => /\b(compra|consumo|pagaste|pago|d[e�
 
 export async function parseNotificacion(texto: string, ops: Ops): Promise<Candidato> {
   const t = texto.replace(/\s+/g, " ").trim();
-  const m = t.match(/(US\$|U\$S|USD|AR\$|ARS|\$)\s*(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)/i)
+  // Varios montos (precio, envío, total, saldo…): se prefiere el que sigue a «total / pagaste / monto…» y se ignoran saldos y límites.
+  const reMonto = /(US\$|U\$S|USD|AR\$|ARS|\$)\s*(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)/gi;
+  const cands = [...t.matchAll(reMonto)].map((x) => ({ m: x, antes: t.slice(Math.max(0, (x.index ?? 0) - 16), x.index ?? 0) }));
+  const buenos = cands.filter((c) => !/saldo|disponible|l[ií]mite|env[ií]o|cuota de|dto|descuento|ahorr/i.test(c.antes));
+  const m = (buenos.find((c) => /total|pagaste|pag[oó]|monto|importe|compra|consumo|d[eé]bito|abonaste/i.test(c.antes)) ?? buenos[0] ?? cands[0])?.m
     ?? t.match(/()(\d{1,3}(?:[.,]\d{3})+(?:[.,]\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(?:pesos|ars)/i);
   const monto = m ? parseMonto(m[2]) : null;
   const moneda: "ARS" | "USD" = m && /^(US\$|U\$S|USD)$/i.test(m[1]) ? "USD" : "ARS";
@@ -34,6 +38,18 @@ export async function parseNotificacion(texto: string, ops: Ops): Promise<Candid
 export async function crearPendiente(db: any, userId: string, ops: Ops, texto: string, origen: string) {
   const c = await parseNotificacion(texto, ops);
   const { data, error } = await db.from("gastos_pendientes").insert({ user_id: userId, texto: texto.slice(0, 600), origen, ...c }).select("id").single();
+  if (error) throw new Error(error.message);
+  return { id: data.id as number, ...c };
+}
+
+/** Alta directa con datos ya leídos (p. ej. de una captura): resuelve categoría y tarjeta y deja el pendiente. */
+export async function crearPendienteLeido(db: any, userId: string, ops: Ops, d: { texto: string; monto: number | null; moneda: "ARS" | "USD"; comercio: string | null; fecha: string | null; ultimos4?: string | null; tarjeta?: string | null }, origen: string) {
+  const ts = await ops.tarjetas();
+  const t = (d.ultimos4 ? ts.find((x: any) => x.ultimos_4 === d.ultimos4) : undefined) ?? (d.tarjeta ? ts.find((x: any) => norm(x.nombre).includes(norm(d.tarjeta!)) || norm(d.tarjeta!).includes(norm(x.nombre))) : undefined);
+  const cats = await ops.categorias();
+  const categoria = d.comercio ? matchCategoria(d.comercio.split(/\s+/), cats).categoria : null;
+  const c = { monto: d.monto, moneda: d.moneda, comercio: d.comercio, categoria, fecha: d.fecha, tarjeta_id: t?.id ?? null };
+  const { data, error } = await db.from("gastos_pendientes").insert({ user_id: userId, texto: d.texto.slice(0, 600), origen, ...c }).select("id").single();
   if (error) throw new Error(error.message);
   return { id: data.id as number, ...c };
 }
