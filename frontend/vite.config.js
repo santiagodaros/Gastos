@@ -34,7 +34,7 @@ var __generator = (this && this.__generator) || function (thisArg, body) {
         if (op[0] & 5) throw op[1]; return { value: op[0] ? op[1] : void 0, done: true };
     }
 };
-import { defineConfig } from "vite";
+import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 // @ts-expect-error process is a nodejs global
 var host = process.env.TAURI_DEV_HOST;
@@ -43,6 +43,10 @@ export default defineConfig(function () { return __awaiter(void 0, void 0, void 
     return __generator(this, function (_a) {
         return [2 /*return*/, ({
                 plugins: [react()],
+                build: {
+                    rollupOptions: { output: { manualChunks: { react: ["react", "react-dom"], supabase: ["@supabase/supabase-js"], icons: ["lucide-react"] } } },
+                },
+                test: { include: ["src/**/*.test.ts"], environment: "node" },
                 // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
                 //
                 // 1. prevent Vite from obscuring rust errors

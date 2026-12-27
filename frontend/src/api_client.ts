@@ -1188,9 +1188,23 @@ export const planApi = {
   saveConfig: async (cfg: PlanConfig): Promise<void> => {
     const { error } = await supabase.from("plan_config").upsert({ user_id: await uid(), data: cfg }, { onConflict: "user_id" });
     if (error) throw new Error(error.message);
+    _datosPlan = null; _dolarCache = null;
   },
-  // Todo lo que necesita la proyección en una sola carga.
-  datos: async () => {
+  // Todo lo que necesita la proyección en una sola carga. Varias pantallas lo piden: se comparte unos segundos.
+  datos: (): ReturnType<typeof cargarDatosPlan> => {
+    const ahora = Date.now();
+    if (_datosPlan && ahora - _datosPlan.ts < 10_000) return _datosPlan.p;
+    const p = cargarDatosPlan();
+    _datosPlan = { ts: ahora, p };
+    p.catch(() => { if (_datosPlan?.p === p) _datosPlan = null; });
+    return p;
+  },
+};
+
+let _datosPlan: { ts: number; p: ReturnType<typeof cargarDatosPlan> } | null = null;
+
+async function cargarDatosPlan() {
+  {
     const [ing, fij, cuo, gas, sob, dolar, metas, reales, pagos, extras] = await Promise.all([
       supabase.from("ingresos").select("*"),
       supabase.from("gastos_fijos").select("*"),
@@ -1215,7 +1229,6 @@ export const planApi = {
     }
     const gastosReales = new Map<string, number>();
     for (const g of (gas.data ?? []) as { mes: number; anio: number; monto: number; moneda: string; tarjeta_id?: number | null }[]) {
-      if (g.moneda === "USD" && g.tarjeta_id) continue; // USD de tarjeta: se paga con dólares propios
       const k = `${g.anio}-${g.mes}`;
       gastosReales.set(k, (gastosReales.get(k) ?? 0) + (g.moneda === "USD" ? g.monto * dolar : g.monto));
     }
@@ -1231,5 +1244,5 @@ export const planApi = {
         return new Map([...claves].map((k) => [k, sob.reduce((s, x) => { const v = x.topes_mes?.[k] ?? x.monto; return s + (x.moneda === "USD" ? v * dolar : v); }, 0)] as [string, number]));
       })(),
     };
-  },
-};
+  }
+}

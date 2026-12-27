@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "preview": "vite preview",
+    "test": "vitest run",
     "sync:shared": "cp src/lib/galiciaParser.ts ../supabase/functions/_shared/galiciaParser.ts && sed -i '1i // COPIA de frontend/src/lib/galiciaParser.ts — no editar acá: corré `npm run sync:shared` desde frontend/.' ../supabase/functions/_shared/galiciaParser.ts",
     "tauri": "tauri",
     "api": "cd .. && python -m uvicorn api.main:app --port 8765 --reload",
@@ -28,6 +29,7 @@
     "@vitejs/plugin-react": "^4.6.0",
     "concurrently": "^9.2.1",
     "typescript": "~5.8.3",
-    "vite": "^7.0.4"
+    "vite": "^7.0.4",
+    "vitest": "^3.2.7"
   }
 }
