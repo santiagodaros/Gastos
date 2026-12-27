@@ -10,6 +10,7 @@ import { useSobres } from "../../components/gx/useSobres";
 import { Donut } from "../../components/gx/Charts";
 import FijosMes from "../../components/gx/FijosMes";
 import CuentasCard from "../../components/gx/CuentasCard";
+import ACobrarCard from "../../components/gx/ACobrarCard";
 
 export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngresosExtra, onSobres }: { gx: GxData; onVerMovs: () => void; onImportar: () => void; onResumenPagado: () => void; onIngresosExtra: () => void; onSobres: () => void }) {
   const { anio, mes, prev, next, isCurrent } = usePeriod();
@@ -132,6 +133,7 @@ export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngr
       </div>
 
       <FijosMes anio={anio} mes={mes} dolar={r.dolar_rate} />
+      <ACobrarCard onChange={gx.reload} />
 
       {isCurrent && <div id="hoy-cobro"><RepartoCobro /></div>}
 

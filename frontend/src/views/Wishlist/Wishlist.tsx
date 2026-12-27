@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { wishlistApi, type WishItem, type WishItemCreate } from "../../api_client";
+import { planApi, wishlistApi, type WishItem, type WishItemCreate } from "../../api_client";
+import { cicloDe } from "../../lib/ciclo";
+import { CONFIG_VACIA, type PlanConfig } from "../../lib/plan";
+import { evaluarWish, type Eval } from "../../lib/wishPlan";
 import { nombreMes } from "../../lib/ciclo";
 import { ars, arsK, usdC } from "../../components/gx/format";
 import { StackedBars } from "../../components/gx/Charts";
@@ -19,8 +22,21 @@ export default function Wishlist({ gx }: { gx: GxData }) {
   const [verComprados, setVerComprados] = useState(false);
   const dolar = gx.resumen?.dolar_rate ?? 1000;
 
+  const [datos, setDatos] = useState<Awaited<ReturnType<typeof planApi.datos>> | null>(null);
+  const [cfg, setCfg] = useState<PlanConfig>(CONFIG_VACIA);
+  useEffect(() => { Promise.all([planApi.datos(), planApi.getConfig()]).then(([d, c]) => { setDatos(d); setCfg(c); }).catch(() => {}); }, []);
   const cargar = () => wishlistApi.list().then(setItems).catch((e) => setError(e instanceof Error ? e.message : "Error"));
   useEffect(() => { cargar(); }, []);
+
+  // cómo pega cada ítem en el plan (aportes y fecha del fondo de emergencia)
+  const evals = useMemo(() => {
+    const out = new Map<number, Eval>();
+    if (!datos || !items || !Object.keys(cfg.metasPlan ?? {}).length) return out;
+    const ctx = { plan: { dolar: datos.dolar, ingresos: datos.ingresos, fijos: datos.fijos, cuotas: datos.cuotas, gastosReales: datos.gastosReales, variableBase: datos.variableBase,
+      variableMes: datos.variableMes, cfg, extrasIng: datos.extrasIng, pagosMes: datos.pagosMes }, metas: datos.metas, reales: datos.reales, tc: cfg.tcUsd || datos.dolar, inicio: cicloDe(new Date()) };
+    for (const w of items.filter((i) => i.estado === "pendiente")) out.set(w.id, evaluarWish(w, ctx));
+    return out;
+  }, [datos, cfg, items]);
 
   const pend = useMemo(() => (items ?? []).filter((i) => i.estado === "pendiente"), [items]);
   const comp = useMemo(() => (items ?? []).filter((i) => i.estado === "comprado"), [items]);
@@ -56,6 +72,13 @@ export default function Wishlist({ gx }: { gx: GxData }) {
             {w.nota ? ` · ${w.nota}` : ""}</div></div>
         <b className="gx-num">{precioTxt(w)}</b>
       </div>
+      {w.estado === "pendiente" && evals.get(w.id) && (() => { const e = evals.get(w.id)!; const lb = (m: { anio: number; mes: number }) => `${nombreMes(m.mes).slice(0, 3)} ${String(m.anio).slice(2)}`; return (
+        <div className="gx-row" style={{ gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+          {e.veredicto === "ok" && <span className="gx-tag green">✅ entra en {lb(e.enMes)} sin tocar el plan</span>}
+          {e.veredicto === "retrasa" && <span className="gx-tag amber">⚠️ en {lb(e.enMes)} retrasa el fondo {e.mesesRetraso} {e.mesesRetraso === 1 ? "mes" : "meses"}</span>}
+          {e.veredicto === "rompe" && <span className="gx-tag rose">❌ en {lb(e.enMes)} deja sin cubrir aportes ({lb(e.mesRompe!)})</span>}
+          {e.veredicto !== "ok" && (e.mejor ? <span className="gx-tag">mejor momento: {lb(e.mejor)}</span> : <span className="gx-tag">no entra en 2 años sin tocar el plan</span>)}
+        </div>); })()}
       <div className="gx-row" style={{ gap: 6, flexWrap: "wrap", marginTop: 6 }}>
         <button className="gx-chip" onClick={() => setEdit({ ...w })}>Editar</button>
         {w.estado === "pendiente" ? <button className="gx-chip on" onClick={() => accion(() => wishlistApi.update(w.id, { estado: "comprado" }))}>Marcar comprado</button>

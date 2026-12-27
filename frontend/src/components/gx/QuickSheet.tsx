@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { gastosApi, cuotasApi } from "../../api_client";
+import { gastosApi, cuotasApi, ingresosExtraApi } from "../../api_client";
 import { hoyISO, mesDeImpacto, nombreMes, parseISO, resumenDeCompra } from "../../lib/ciclo";
 import { useToast } from "../Toast";
 import { ars } from "./format";
@@ -16,6 +16,9 @@ export default function QuickSheet({ gx, onClose, onSaved }: { gx: GxData; onClo
   const [cuotas, setCuotas] = useState(1);
   const [fecha, setFecha] = useState(hoyISO());
   const [saving, setSaving] = useState(false);
+  const [dividir, setDividir] = useState(false);   // parte que te devuelven otras personas
+  const [devuelven, setDevuelven] = useState("");
+  const [quien, setQuien] = useState("");
 
   const creditos = gx.tarjetas.filter((t) => t.activa && !/d[eé]bito/i.test(t.tipo));
   const tarjeta = typeof medio === "number" ? gx.tarjetas.find((t) => t.id === medio) : undefined;
@@ -48,11 +51,18 @@ export default function QuickSheet({ gx, onClose, onSaved }: { gx: GxData; onClo
           mes_inicio: impacto.mes, anio_inicio: impacto.anio, activa: 1, moneda, tarjeta_id: tarjeta.id, categoria, nota: null,
         });
       } else {
-        await gastosApi.create({
-          mes: impacto.mes, anio: impacto.anio, nombre, monto: parsed.monto, categoria, moneda, nota: null, fecha,
+        const ajeno = dividir && !(cuotas > 1) ? Math.min(parsed.monto, Number(devuelven.replace(/\./g, "").replace(",", ".")) || 0) : 0;
+        const nuevo = (n: string, monto: number, c: string) => gastosApi.create({
+          mes: impacto.mes, anio: impacto.anio, nombre: n, monto, categoria: c, moneda, nota: null, fecha,
           tarjeta_id: tarjeta?.id ?? null, verificado: false,
           medio: typeof medio === "number" ? "credito" : medio, comprobante_url: null,
         });
+        if (ajeno > 0) {
+          // mi parte va a la categoría (cuenta para el sobre); la de terceros queda aparte y como «a cobrar»
+          if (parsed.monto - ajeno > 0) await nuevo(nombre, parsed.monto - ajeno, categoria);
+          await nuevo(`${nombre} (parte de ${quien.trim() || "otros"})`, ajeno, "A cobrar (amigas)");
+          await ingresosExtraApi.create({ mes: impacto.mes, anio: impacto.anio, nombre: `A cobrar: ${nombre}${quien.trim() ? ` (${quien.trim()})` : ""}`, monto: ajeno, moneda, fecha_esperada: null, cobrado: false, fecha_cobro: null, reparto: null });
+        } else await nuevo(nombre, parsed.monto, categoria);
       }
       toast.success(tarjeta && cuotas > 1 ? `Guardado: ${cuotas} cuotas desde ${nombreMes(impacto.mes)}` : `Guardado en ${nombreMes(impacto.mes)}`);
       onSaved();
@@ -91,6 +101,16 @@ export default function QuickSheet({ gx, onClose, onSaved }: { gx: GxData; onClo
             </div>
           </>
         )}
+
+        {!(tarjeta && cuotas > 1) && (dividir ? (
+          <>
+            <div className="gx-lbl">Lo que te devuelven otras personas</div>
+            <div className="gx-edit-row">
+              <input className="gx-field" inputMode="decimal" placeholder="Monto que te devuelven" value={devuelven} onChange={(e) => setDevuelven(e.target.value)} />
+              <input className="gx-field" placeholder="¿Quién? (opcional)" value={quien} onChange={(e) => setQuien(e.target.value)} />
+            </div>
+            <div className="gx-mute" style={{ fontSize: 12 }}>Tu parte cuenta en la categoría y en el sobre; lo de los demás queda como «a cobrar» hasta que lo marques cobrado.</div>
+          </>) : <button className="gx-chip" style={{ marginTop: 8 }} onClick={() => setDividir(true)}>🤝 Me devuelven una parte</button>)}
 
         <div className="gx-lbl">Fecha</div>
         <input className="gx-field" type="date" value={fecha} onChange={(e) => setFecha(e.target.value || hoyISO())} />
