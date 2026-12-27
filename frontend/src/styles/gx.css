@@ -196,3 +196,6 @@ html:has(.gx){-webkit-text-size-adjust:100%}
 .gx-card{border-radius:20px}
 @media (prefers-reduced-motion:reduce){.gx-add,.gx-fab{transition:none}}
 @media (max-width:560px){.gx-pct{display:none}.gx-add{margin:-24px 2px 0}}
+
+/* entrada suave de cada pantalla (respeta «reducir movimiento») */
+@media (prefers-reduced-motion:no-preference){.gx-wrap>*{animation:gxfade .22s ease-out}}

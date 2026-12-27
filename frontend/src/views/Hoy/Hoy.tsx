@@ -9,6 +9,7 @@ import type { Tarjeta } from "../../api_client";
 import { useSobres } from "../../components/gx/useSobres";
 import { Donut } from "../../components/gx/Charts";
 import FijosMes from "../../components/gx/FijosMes";
+import { useCountUp } from "../../lib/useCountUp";
 import CuentasCard from "../../components/gx/CuentasCard";
 import ACobrarCard from "../../components/gx/ACobrarCard";
 
@@ -16,6 +17,7 @@ export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngr
   const { anio, mes, prev, next, isCurrent } = usePeriod();
   const { resumen: r, gastos, tarjetas, cuotas, loading, error } = gx;
   const sob = useSobres(gx, anio, mes);
+  const balanceAnim = useCountUp(gx.resumen?.balance ?? 0);
   if (error) return <div className="gx-card">No se pudo cargar: {error}</div>;
   if (!r) return <div className="gx-empty">{loading ? "Cargando…" : "Sin datos"}</div>;
 
@@ -74,7 +76,7 @@ export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngr
 
       <div className="gx-card gx-hero" id="hoy-resumen">
         <h2>Te queda para el mes de {nombreMes(mes)}</h2>
-        <div className="gx-big">{ars(disponible)}</div>
+        <div className="gx-big">{ars(Math.round(balanceAnim))}</div>
         <div className="gx-sub">
           {isCurrent
             ? <>Faltan {quedan} días para cobrar ({cobro.getDate()}/{cobro.getMonth() + 1}) · {ars(porDia)} por día</>
