@@ -36,6 +36,17 @@ function convertir(monto: number, desde: string, hacia: string, dolar: number) {
   return hacia === "USD" ? ars / dolar : ars;
 }
 
+/** TNA ponderada por valor de las posiciones que tienen TNA cargada (null si ninguna). */
+export function tnaPonderada(meta: MetaAhorro, pos: Posicion[], cots: Cotizaciones, dolar: number): number | null {
+  let peso = 0, acum = 0;
+  for (const p of pos) {
+    if (p.tna == null) continue;
+    const v = convertir(valuar(p, cots.get(p.id)).valor, p.moneda, meta.moneda, dolar);
+    peso += v; acum += v * p.tna;
+  }
+  return peso > 0 ? acum / peso : null;
+}
+
 /** Total de la cartera expresado en la moneda de la meta. */
 export function totalCartera(meta: MetaAhorro, pos: Posicion[], cots: Cotizaciones, dolar: number) {
   let valor = 0, costo = 0, sinCotizar = 0;
@@ -59,11 +70,12 @@ function Pct({ v }: { v: number | null | undefined }) {
 
 // ─── Panel dentro de la card ──────────────────────────────────────────────────
 
-export function CarteraPanel({ meta, posiciones, cots, dolar }: {
-  meta: MetaAhorro; posiciones: Posicion[]; cots: Cotizaciones; dolar: number;
+export function CarteraPanel({ meta, posiciones, cots, dolar, onTna }: {
+  meta: MetaAhorro; posiciones: Posicion[]; cots: Cotizaciones; dolar: number; onTna?: (tna: number) => void;
 }) {
   if (posiciones.length === 0) return null;
   const tot = totalCartera(meta, posiciones, cots, dolar);
+  const tna = tnaPonderada(meta, posiciones, cots, dolar);
 
   return (
     <div className="cartera">
@@ -90,6 +102,12 @@ export function CarteraPanel({ meta, posiciones, cots, dolar }: {
           </div>
         );
       })}
+      {tna != null && (
+        <div className="cartera__nota" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          TNA ponderada de la cartera: <b>{tna.toFixed(2)}%</b>{Math.abs(tna - (meta.tasa_rendimiento ?? 0)) >= 0.05 ? ` (la meta tiene ${meta.tasa_rendimiento ?? 0}%)` : " ✓ igual a la de la meta"}
+          {onTna && Math.abs(tna - (meta.tasa_rendimiento ?? 0)) >= 0.05 && <button className="btn-ghost" style={{ padding: "2px 8px" }} onClick={() => onTna(Math.round(tna * 100) / 100)}>Usar en la meta</button>}
+        </div>
+      )}
       {tot.sinCotizar > 0 && (
         <div className="cartera__nota">{tot.sinCotizar} sin cotización — revisá el ticker o la conexión.</div>
       )}
@@ -233,6 +251,11 @@ export function CarteraModal({ meta, posiciones, cots, onClose, onChanged }: {
                 value={form.precio_compra || ""}
                 onChange={(e) => setForm({ ...form, precio_compra: parseFloat(e.target.value) || 0 })} />
             </div>
+          </div>
+          <div className="form__field">
+            <label className="form__label">TNA % estimada <span style={{ fontWeight: 400, textTransform: "none", letterSpacing: 0 }}>(opcional, para la tasa ponderada de la meta)</span></label>
+            <input className="form__input" type="number" step="any" value={form.tna ?? ""} placeholder="Ej: 26"
+              onChange={(e) => setForm({ ...form, tna: e.target.value === "" ? null : parseFloat(e.target.value) })} />
           </div>
           <div className="form__actions">
             {editId != null && <button type="button" className="btn-ghost" onClick={reset}>Cancelar edición</button>}

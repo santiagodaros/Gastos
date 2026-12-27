@@ -228,7 +228,7 @@ export default function Metas() {
             const fmt    = (n: number) => fmtMoneda(n, mon);
             const posMeta = posiciones.filter((p) => p.meta_id === item.id);
             const cartera = posMeta.length > 0 && (
-              <CarteraPanel meta={item} posiciones={posMeta} cots={cots} dolar={dolar} />
+              <CarteraPanel meta={item} posiciones={posMeta} cots={cots} dolar={dolar} onTna={async (t) => { try { await metasApi.setTna(item.id, t); toast.success(`TNA de ${item.nombre}: ${t}%`); load(); } catch (e) { toast.error(e instanceof Error ? e.message : "No se pudo guardar"); } }} />
             );
             const botonCartera = (
               <button className="btn-ghost" style={{ fontSize: "var(--text-xs)", padding: "var(--space-1) var(--space-3)" }}
