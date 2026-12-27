@@ -12,8 +12,10 @@ import FijosMes from "../../components/gx/FijosMes";
 import { useCountUp } from "../../lib/useCountUp";
 import CuentasCard from "../../components/gx/CuentasCard";
 import ACobrarCard from "../../components/gx/ACobrarCard";
+import PorConfirmarCard from "../../components/gx/PorConfirmarCard";
+import type { PendienteGasto } from "../../api_client";
 
-export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngresosExtra, onSobres }: { gx: GxData; onVerMovs: () => void; onImportar: () => void; onResumenPagado: () => void; onIngresosExtra: () => void; onSobres: () => void }) {
+export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngresosExtra, onSobres, recargaPend, onConfirmarPend }: { recargaPend: number; onConfirmarPend: (p: PendienteGasto) => void; gx: GxData; onVerMovs: () => void; onImportar: () => void; onResumenPagado: () => void; onIngresosExtra: () => void; onSobres: () => void }) {
   const { anio, mes, prev, next, isCurrent } = usePeriod();
   const { resumen: r, gastos, tarjetas, cuotas, loading, error } = gx;
   const sob = useSobres(gx, anio, mes);
@@ -135,6 +137,7 @@ export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngr
         </details>
       </div>
 
+      <PorConfirmarCard recarga={recargaPend} onConfirmar={onConfirmarPend} />
       <FijosMes anio={anio} mes={mes} dolar={r.dolar_rate} />
       <ACobrarCard onChange={gx.reload} />
 

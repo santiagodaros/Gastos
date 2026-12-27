@@ -21,6 +21,7 @@ En el Atajo activá **Mostrar en la hoja de compartir** (tipos: Texto, URL). Des
 
 ## 6. Automatizaciones (la parte «sin tocar nada»)
 Atajos → Automatización → **+**:
-- **Mensaje** que contenga «compra» (o el texto que manda tu banco por SMS) → ejecutar «Anotá gasto» con el *Mensaje*. En iOS 17+ puede correr sin pedir confirmación. Funciona solo con SMS/iMessage, no con mails ni notificaciones de apps.
+- **Mensaje** que contenga «compra» (o el texto que manda tu banco por SMS) → ejecutar «Anotá gasto» con el *Mensaje*. Como el texto parece el aviso de un consumo, **no se carga solo: queda en «Por confirmar»** (tarjeta Hoy de la app y botones ✅/🗑️ en Telegram). En iOS 17+ la automatización puede correr sin pedir confirmación. Funciona solo con SMS/iMessage, no con mails ni notificaciones de apps.
+  - Para forzar la bandeja con cualquier texto, mandá `{"texto": "…", "pendiente": true}`; para cargar directo un texto que parece aviso, `"pendiente": false`.
 - **Hora del día** (21:00) → abrir la app para repasar el día.
 - **Transacción de Wallet**: si pagás con Apple Pay, dispara con comercio y monto (depende de que tu tarjeta esté en Wallet).

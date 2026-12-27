@@ -12,6 +12,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { cap, fmtMonto, makeOps, mesActual, nombreMes } from "../_shared/core.ts";
 import { parseGastoTexto } from "../_shared/captura.ts";
+import { avisarPendiente, crearPendiente, pareceConsumo } from "../_shared/pendiente.ts";
 
 const TOKEN = Deno.env.get("CAPTURA_TOKEN") ?? "";
 const USER_ID = Deno.env.get("APP_USER_ID") ?? "";
@@ -72,6 +73,16 @@ Deno.serve(async (req) => {
   try { body = await req.json(); } catch { return json({ error: "JSON inválido" }, 400); }
   const texto = String(body?.texto ?? "").trim();
   if (!texto) return json({ error: "Falta «texto»" }, 400);
+
+  // Aviso de consumo (SMS del banco, mail, notificación): va a la bandeja «por confirmar» en vez de cargarse directo.
+  // Se activa con "pendiente": true, o solo si el texto parece el aviso de una compra.
+  if (body?.pendiente === true || (body?.pendiente !== false && pareceConsumo(texto))) {
+    try {
+      const c = await crearPendiente(db, USER_ID, ops, texto, String(body?.origen ?? "atajo").slice(0, 20));
+      await avisarPendiente(Deno.env.get("TELEGRAM_BOT_TOKEN") ?? "", Deno.env.get("TELEGRAM_ALLOWED_CHAT_ID") ?? "", c.id, c);
+      return json({ ok: true, pendiente: true, id: c.id, mensaje: `Quedó por confirmar${c.monto ? `: ${fmtMonto(c.monto, c.moneda)}${c.comercio ? ` en ${c.comercio}` : ""}` : ""}. Confirmalo en la app o en Telegram.`, candidato: c });
+    } catch (e) { return json({ ok: false, error: (e as Error).message }, 500); }
+  }
 
   // varias cargas separadas por salto de línea o ";"
   const lineas = texto.split(/[\n;]+/).map((l) => l.trim()).filter(Boolean).slice(0, 10);
