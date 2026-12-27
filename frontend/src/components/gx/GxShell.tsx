@@ -1,5 +1,5 @@
-import { Suspense, lazy, useEffect, useState } from "react";
-import { House, Receipt, ChartNoAxesCombined, PiggyBank, ClipboardCheck, Upload, ShoppingBag, Globe, Wallet, CalendarClock, CreditCard, Banknote, History, FileText, Settings, Ellipsis, LogOut, ChevronRight, type LucideIcon } from "lucide-react";
+import { Fragment, Suspense, lazy, useEffect, useState } from "react";
+import { House, Receipt, ChartNoAxesCombined, PiggyBank, ClipboardCheck, Upload, ShoppingBag, Globe, Wallet, CalendarClock, CreditCard, Banknote, History, FileText, Settings, Ellipsis, LogOut, ChevronRight, Plus, type LucideIcon } from "lucide-react";
 import { NavContext } from "../../lib/nav";
 import { actualizarBadge, pendientes, vaciar } from "../../lib/cola";
 import { useToast } from "../Toast";
@@ -193,11 +193,11 @@ function Inner({ renderLegacy }: Props) {
         {!MORE_IDS.has(view) && !mobileMore && view !== "ahorro" && <button className="gx-fab" aria-label="Cargar gasto" onClick={() => setSheet(true)}>+</button>}
         <nav className="gx-tabs" aria-label="Navegación">
           <div className="gx-brand gx-only-desk">Gastos</div>
-          {SECTIONS.map((sec) => {
+          {SECTIONS.map((sec, i) => {
             const on = !mobileMore && sec.views.includes(view);
             const subs = sec.id === "hoy" ? sec.subs.filter((x) => hoyIds.includes(x.id)) : sec.subs;
-            return <NavItem key={sec.id} t={sec} on={on} desk={sec.desk} subs={subs} subOn={(x) => subActiva(sec, x)} onSub={(x) => goSub(sec, x)}
-              onClick={() => (sec.id === "hoy" ? pick("hoy") : goSub(sec, sec.subs.find((x) => x.view === view) ?? sec.subs[0]))} />;
+            return <Fragment key={sec.id}>{i === 2 && <button className="gx-add gx-only-mob" aria-label="Cargar gasto" onClick={() => setSheet(true)}><Plus strokeWidth={2.6} /></button>}<NavItem t={sec} on={on} desk={sec.desk} subs={subs} subOn={(x) => subActiva(sec, x)} onSub={(x) => goSub(sec, x)}
+              onClick={() => (sec.id === "hoy" ? pick("hoy") : goSub(sec, sec.subs.find((x) => x.view === view) ?? sec.subs[0]))} /></Fragment>;
           })}
           <button className={`gx-tab gx-only-mob ${mobileMore || MORE_IDS.has(view) ? "on" : ""}`} onClick={() => setMobileMore(true)}><Ellipsis size={22} strokeWidth={1.75} /><span>Más</span></button>
           <div className="gx-navfoot gx-only-desk">
