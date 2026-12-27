@@ -89,20 +89,21 @@ export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngr
       </div>
 
       <div className="gx-card" id="hoy-desglose">
-        <div className="gx-row" style={{ flexWrap: "wrap" }}><h2 className="gx-grow" style={{ margin: 0, minWidth: 180 }}>Desglose de {nombreMes(mes)}</h2>
-          <button className="gx-tag" onClick={onIngresosExtra}>Ingresos extra</button>
-          <button className="gx-tag" onClick={onResumenPagado}>Resumen pagado</button></div>
+        <h2 style={{ margin: 0 }}>A dónde fue la plata · {nombreMes(mes)}</h2>
+        <div className="gx-chiprow">
+          <button className="gx-tag" onClick={onIngresosExtra}>+ Ingreso extra</button>
+          <button className="gx-tag" onClick={onResumenPagado}>+ Resumen pagado</button></div>
         <div className="gx-row" style={{ gap: 20, flexWrap: "wrap", alignItems: "center", margin: "14px 0 6px", justifyContent: "center" }}>
-          <Donut segs={torta}>
+          <Donut segs={torta} size={124} grosor={18}>
             <div className="gx-mute" style={{ fontSize: 11 }}>Te queda</div>
             <b style={{ fontSize: 18, color: disponible < 0 ? "var(--g-rose)" : undefined }}>{arsK(disponible)}</b>
           </Donut>
-          <div style={{ flex: "1 1 200px", minWidth: 200 }}>
+          <div style={{ flex: "1 1 160px", minWidth: 150 }}>
             {torta.map((x) => (
               <div className="gx-row" key={x.name} style={{ padding: "4px 0" }}>
                 <span className="gx-dotkey" style={{ background: x.color, margin: "0 8px 0 0" }} />
-                <span className="gx-grow">{x.name}</span><b className="gx-num">{arsK(x.v)}</b>
-                <span className="gx-mute" style={{ width: 38, textAlign: "right", fontSize: 12 }}>{Math.round((x.v / tortaTotal) * 100)}%</span>
+                <span className="gx-grow" style={{ minWidth: 0 }}>{x.name}</span><b className="gx-num" style={{ whiteSpace: "nowrap", marginLeft: 8 }}>{arsK(x.v)}</b>
+                <span className="gx-mute gx-pct" style={{ width: 38, textAlign: "right", fontSize: 12 }}>{Math.round((x.v / tortaTotal) * 100)}%</span>
               </div>))}
             {r.ingresos_a_cobrar > 0 && <div className="gx-mute" style={{ fontSize: 12, marginTop: 4 }}>+ {arsK(r.ingresos_a_cobrar)} a cobrar (no incluido)</div>}
           </div>
