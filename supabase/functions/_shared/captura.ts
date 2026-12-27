@@ -19,6 +19,46 @@ function fechaDe(words: string[]): { fecha?: string; words: string[] } {
   return { fecha, words: rest };
 }
 
+
+// ── Números dictados («cuatro mil café», «tres mil quinientos», «dos lucas») → dígitos ──
+const UNI: Record<string, number> = { cero: 0, un: 1, uno: 1, una: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, once: 11, doce: 12, trece: 13, catorce: 14, quince: 15, dieciseis: 16, diecisiete: 17, dieciocho: 18, diecinueve: 19, veinte: 20, veintiun: 21, veintiuno: 21, veintidos: 22, veintitres: 23, veinticuatro: 24, veinticinco: 25, veintiseis: 26, veintisiete: 27, veintiocho: 28, veintinueve: 29 };
+const DEC: Record<string, number> = { treinta: 30, cuarenta: 40, cincuenta: 50, sesenta: 60, setenta: 70, ochenta: 80, noventa: 90 };
+const CEN: Record<string, number> = { cien: 100, ciento: 100, doscientos: 200, trescientos: 300, cuatrocientos: 400, quinientos: 500, seiscientos: 600, setecientos: 700, ochocientos: 800, novecientos: 900 };
+const esNum = (n: string) => n in UNI || n in DEC || n in CEN || n === "mil" || n === "millon" || n === "millones" || n === "luca" || n === "lucas";
+
+export function numerosEnPalabras(words: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const n = norm(words[i]);
+    // «4 mil», «3 lucas», «1,5 millones»: dígito + multiplicador
+    const mult = norm(words[i + 1] ?? "");
+    if (isNumericTok(words[i]) && (mult === "mil" || mult === "luca" || mult === "lucas" || mult === "millon" || mult === "millones")) {
+      out.push(String(parseMonto(words[i])! * (mult.startsWith("mill") ? 1e6 : 1000))); i++; continue;
+    }
+    if (!esNum(n)) { out.push(words[i]); continue; }
+    // corrida de palabras-número
+    let j = i, total = 0, cur = 0, magnitud = false; let ant = "";
+    while (j < words.length) {
+      const w = norm(words[j]);
+      if (w === "y" && ant in DEC && esNum(norm(words[j + 1] ?? "")) && norm(words[j + 1]) in UNI) { j++; continue; }
+      if (!esNum(w)) break;
+      if (w in UNI) cur += UNI[w];
+      else if (w in DEC) cur += DEC[w];
+      else if (w in CEN) cur += CEN[w];
+      else if (w === "mil") { total += (cur || 1) * 1000; cur = 0; magnitud = true; }
+      else if (w === "millon" || w === "millones") { total += (cur || 1) * 1e6; cur = 0; magnitud = true; }
+      else { total += (cur || 1) * 1000; cur = 0; magnitud = true; } // luca(s)
+      ant = w; j++;
+    }
+    const valor = total + cur;
+    const antesDeCuotas = /^cuotas?$/.test(norm(words[j] ?? ""));
+    if (magnitud || valor >= 10 || antesDeCuotas) out.push(String(valor)); else out.push(...words.slice(i, j));
+    i = j - 1;
+  }
+  return out;
+}
+const isNumericTok = (t: string) => parseMonto(t) !== null;
+
 export interface GastoParseado {
   monto: number; detalle: string; categoria: string; moneda: "ARS" | "USD"; cuotas: number;
   fecha?: string; tarjeta?: Tarjeta; medioTxt?: string;
@@ -26,7 +66,7 @@ export interface GastoParseado {
 
 export async function parseGastoTexto(ops: Ops, tokens: string[]): Promise<{ ok: true; gasto: GastoParseado } | { ok: false; error: string }> {
   const ts = await ops.tarjetas();
-  let words = [...tokens];
+  let words = numerosEnPalabras([...tokens]);
   let moneda: "ARS" | "USD" = "ARS";
   words = words.filter((w) => { if (MONEDA_TOKENS.has(norm(w))) { moneda = "USD"; return false; } return true; });
   const f = fechaDe(words); words = f.words;

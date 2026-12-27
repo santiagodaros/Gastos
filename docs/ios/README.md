@@ -3,8 +3,8 @@
 Todo usa el endpoint `captura` (ver `../atajos.md`). El token vive solo en tu teléfono (llavero de Scriptable o el Atajo); no se sube a ningún repositorio.
 
 ## 1. Instalar la app
-Safari → abrí la app → Compartir → **Añadir a pantalla de inicio**. Mantené apretado el ícono: aparecen «Nuevo gasto», «Hoy» y «Sobres» (iOS 17+ muestra los atajos del manifest).
-> iOS no tiene «Compartir hacia la app» para webs; para eso se usa el Atajo (punto 4).
+Safari → abrí la app → Compartir → **Añadir a pantalla de inicio** y dejá activado **Abrir como app web** (en iOS 26, si está apagado se crea un marcador que abre Safari: mantené apretado el ícono, y si dice «Eliminar marcador», borralo y repetí).
+> iOS no soporta los atajos del ícono (eso es solo Android) ni «Compartir hacia la app» para webs. En iPhone, para cargar rápido usá el Atajo (puntos 2 a 4).
 
 ## 2. Voz: «Oye Siri, anotá gasto»
 Atajo «Anotá gasto» de `../atajos.md`. Si querés que no pregunte nada, decile el gasto en la misma frase: el atajo puede usar **Dictar texto**.
