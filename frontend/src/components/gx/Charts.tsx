@@ -1,14 +1,29 @@
+import { useLayoutEffect, useRef, useState } from "react";
 import { arsK } from "./format";
+
+/** Ancho real del contenedor: el gráfico se dibuja a escala 1:1 y las letras no se achican en pantallas angostas. */
+function useAncho(inicial = 640) {
+  const ref = useRef<HTMLDivElement>(null); const [w, setW] = useState(inicial);
+  useLayoutEffect(() => {
+    const el = ref.current; if (!el) return;
+    const ro = new ResizeObserver(() => setW(Math.max(240, Math.round(el.getBoundingClientRect().width))));
+    ro.observe(el); setW(Math.max(240, Math.round(el.getBoundingClientRect().width)));
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w] as const;
+}
 
 export interface Seg { name: string; v: number; color: string }
 export interface Barra { label: string; segs: Seg[]; negativo?: boolean }
 
+const eje = (n: number) => (n >= 1e6 ? `${(n / 1e6).toLocaleString("es-AR", { maximumFractionDigits: 1 })} M` : n >= 1e3 ? `${Math.round(n / 1e3)} K` : String(Math.round(n)));
 const nice = (max: number) => { if (max <= 0) return 1; const p = Math.pow(10, Math.floor(Math.log10(max))); const n = max / p; return ([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((x) => n <= x + 1e-9) ?? 10) * p; };
 
 /** Columnas apiladas por mes (SVG, sin dependencias). Los segmentos se apilan de abajo hacia arriba. */
 export function StackedBars({ data, height = 220 }: { data: Barra[]; height?: number }) {
+  const [ref, W] = useAncho();
   if (!data.length) return null;
-  const W = 640, padL = 44, padB = 22, padT = 8, H = height;
+  const padL = 44, padB = 22, padT = 8, H = height;
   const total = (b: Barra) => b.segs.reduce((s, x) => s + Math.max(0, x.v), 0);
   const top = nice(Math.max(...data.map(total)));
   const iw = W - padL - 6, ih = H - padB - padT;
@@ -16,12 +31,12 @@ export function StackedBars({ data, height = 220 }: { data: Barra[]; height?: nu
   const y = (v: number) => padT + ih - (v / top) * ih;
   const names = [...new Map(data.flatMap((b) => b.segs).map((s) => [s.name, s.color])).entries()];
   return (
-    <div>
-      <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" style={{ display: "block" }}>
+    <div ref={ref}>
+      <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" style={{ display: "block", maxWidth: "100%" }}>
         {[0, 0.5, 1].map((t) => (
           <g key={t}>
             <line x1={padL} x2={W - 6} y1={y(top * t)} y2={y(top * t)} stroke="var(--g-line)" strokeWidth="1" />
-            <text x={padL - 6} y={y(top * t) + 3} textAnchor="end" fontSize="10" fill="var(--g-mute)">{arsK(top * t)}</text>
+            <text x={padL - 6} y={y(top * t) + 3} textAnchor="end" fontSize="11" fill="var(--g-mute)">{eje(top * t)}</text>
           </g>))}
         {data.map((b, i) => {
           const x = padL + i * bw + (bw - w) / 2; let acc = 0;
@@ -44,8 +59,9 @@ export function StackedBars({ data, height = 220 }: { data: Barra[]; height?: nu
 /** Evolución de un saldo con línea de objetivo punteada y marca de llegada. */
 export function AreaSaldo({ valores, labels, objetivo, color = "var(--g-teal-2)", llegada, fmt, height = 110 }:
   { valores: number[]; labels: string[]; objetivo?: number; color?: string; llegada?: number | null; fmt: (n: number) => string; height?: number }) {
+  const [ref, W] = useAncho();
   if (!valores.length) return null;
-  const W = 640, H = height, padL = 6, padR = 6, padT = 14, padB = 18;
+  const H = height, padL = 6, padR = 6, padT = 14, padB = 18;
   const max = Math.max(1, objetivo ?? 0, ...valores) * 1.05;
   const xs = (i: number) => padL + (valores.length === 1 ? 0 : (i / (valores.length - 1)) * (W - padL - padR));
   const ys = (v: number) => padT + (H - padT - padB) - (Math.max(0, v) / max) * (H - padT - padB);
@@ -53,7 +69,7 @@ export function AreaSaldo({ valores, labels, objetivo, color = "var(--g-teal-2)"
   const area = `${xs(0)},${ys(0)} ${pts} ${xs(valores.length - 1)},${ys(0)}`;
   const ll = llegada !== null && llegada !== undefined && llegada >= 0 ? llegada : null;
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" style={{ display: "block" }}>
+    <div ref={ref}><svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" style={{ display: "block", maxWidth: "100%" }}>
       <polygon points={area} fill={color} opacity="0.18" />
       <polyline points={pts} fill="none" stroke={color} strokeWidth="2.5" strokeLinejoin="round" strokeLinecap="round" />
       {objetivo ? <g><line x1={padL} x2={W - padR} y1={ys(objetivo)} y2={ys(objetivo)} stroke="var(--g-mute)" strokeDasharray="4 4" strokeWidth="1" />
@@ -62,7 +78,7 @@ export function AreaSaldo({ valores, labels, objetivo, color = "var(--g-teal-2)"
       <text x={padL} y={H - 4} fontSize="10" fill="var(--g-mute)">{labels[0]}</text>
       <text x={W - padR} y={H - 4} textAnchor="end" fontSize="10" fill="var(--g-mute)">{labels[labels.length - 1]}</text>
       {ll !== null && <text x={Math.min(W - 60, Math.max(60, xs(ll)))} y={padT - 3} textAnchor="middle" fontSize="10" fontWeight="600" fill="var(--g-green)">llega {labels[ll]}</text>}
-    </svg>
+    </svg></div>
   );
 }
 

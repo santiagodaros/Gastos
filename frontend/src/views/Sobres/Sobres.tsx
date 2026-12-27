@@ -53,36 +53,40 @@ export default function Sobres({ gx }: { gx: GxData }) {
           {e.estado === "bad" ? "🔴" : "🟡"} <b>{e.sobre.nombre}</b>: {e.estado === "bad" ? `te pasaste ${ars(-e.restante)} del tope.` : `llevás el ${Math.round(e.pct)}% del tope.`}
         </div>))}
 
-      <div className="gx-card">
-        <div className="gx-row"><span className="gx-grow gx-mute">Reservado en «Te queda» (tope completo)</span><b className="gx-num">{ars(reserva)}</b></div>
-        <div className="gx-row" style={{ marginTop: 6 }}><span className="gx-grow gx-mute">Estimado al ritmo actual</span><b className="gx-num">{ars(alRitmo)}</b></div>
-        <div className="gx-mute" style={{ fontSize: 12, marginTop: 6 }}>El sobre se llena en el mes de la compra, la pagues como la pagues. La parte en crédito sale del flujo recién cuando pagás el resumen: ahí no se cuenta dos veces.</div>
+      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 12 }}>
+        <div className="gx-card" style={{ margin: 0 }}><div className="gx-mute" style={{ fontSize: 12 }}>Reservado en «Te queda»</div><div className="gx-big" style={{ fontSize: 26 }}>{ars(reserva)}</div><div className="gx-mute" style={{ fontSize: 12 }}>hasta los topes</div></div>
+        <div className="gx-card" style={{ margin: 0 }}><div className="gx-mute" style={{ fontSize: 12 }}>Al ritmo actual</div><div className="gx-big" style={{ fontSize: 26 }}>{ars(alRitmo)}</div><div className="gx-mute" style={{ fontSize: 12 }}>si seguís así</div></div>
       </div>
 
       {est.map((e) => {
         const s = e.sobre; const clr = e.estado === "bad" ? "var(--g-rose)" : e.estado === "warn" ? "var(--g-amber)" : "var(--g-teal)";
+        const cat0 = gx.categorias.find((c) => c.nombre === catsDe(s)[0]);
         return (
           <div className="gx-card" key={s.id}>
-            <div className="gx-row"><b className="gx-grow">{s.nombre}{s.topes_mes?.[`${anio}-${mes}`] ? <span className="gx-tag" style={{ marginLeft: 8 }}>tope de este mes</span> : null}</b>
-              <span className="gx-num">{ars(e.gastado)}</span><span className="gx-mute">/ {ars(e.topeEfectivo)}</span></div>
-            <div className={`gx-bar ${e.estado === "bad" ? "bad" : e.estado === "warn" ? "warn" : ""}`} style={{ marginTop: 8 }}><i style={{ width: `${Math.min(100, e.pct)}%`, background: clr }} /></div>
-            <div className="gx-mute" style={{ marginTop: 4 }}>
-              {e.restante >= 0 ? `Quedan ${ars(e.restante)}` : `Te pasaste ${ars(-e.restante)}`} · {Math.round(e.pct)}%
-              {isCurrent && <> · <b style={{ color: e.ritmo === "adelantado" ? "var(--g-rose)" : undefined }}>{e.ritmo === "adelantado" ? "vas adelantado" : e.ritmo === "atrasado" ? "vas por debajo del ritmo" : "en ritmo"}</b> (a hoy tocaría {ars(e.esperado)})</>}
+            <div className="gx-row" style={{ gap: 12, alignItems: "center" }}>
+              <span className="gx-dot" style={{ background: (cat0?.color ?? "#0f766e") + "26", flexShrink: 0 }}>{cat0?.icono ?? "✉️"}</span>
+              <div className="gx-grow" style={{ minWidth: 0 }}><b>{s.nombre}</b>
+                <div className="gx-mute" style={{ fontSize: 12, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{catsDe(s).join(" · ")}</div></div>
+              <div style={{ textAlign: "right" }}><div className="gx-num" style={{ fontSize: 18 }}>{ars(e.gastado)}</div><div className="gx-mute" style={{ fontSize: 12 }}>de {ars(e.topeEfectivo)}</div></div>
             </div>
-            <div className="gx-mute" style={{ fontSize: 12, marginTop: 4 }}>
-              {e.credito > 0 && <>Crédito {ars(e.credito)} (se paga con el resumen) · contado {ars(e.contado)} · </>}
-              {isCurrent && <>al ritmo actual cerrarías en {ars(e.proyectado)}</>}
-              {e.prom3 !== null && <> · promedio 3 meses {ars(e.prom3)} {e.prom3 > e.topeEfectivo ? "(más que el tope)" : "(dentro del tope)"}</>}
-              {(e.recibido > 0 || e.cedido > 0) && <> · compensado {e.recibido > 0 ? `+${ars(e.recibido)}` : ""}{e.cedido > 0 ? ` −${ars(e.cedido)}` : ""}</>}
-            </div>
-            <div className="gx-mute" style={{ fontSize: 12 }}>Categorías: {catsDe(s).map((n) => `${gx.categorias.find((c) => c.nombre === n)?.icono ?? ""} ${n}`.trim()).join(", ")}</div>
-            <div className="gx-row" style={{ gap: 6, flexWrap: "wrap", marginTop: 8 }}>
-              <button className="gx-chip" onClick={() => setEdit({ ...s, categorias: catsDe(s) })}>Editar</button>
-              {e.estado === "bad" && est.some((o) => o.sobre.id !== s.id && o.restante > 0) && <button className="gx-chip" onClick={() => setComp({ destino: s.id, origen: est.find((o) => o.sobre.id !== s.id && o.restante > 0)!.sobre.id, monto: String(Math.ceil(-e.restante)) })}>Compensar con otro sobre</button>}
+            <div className={`gx-bar ${e.estado === "bad" ? "bad" : e.estado === "warn" ? "warn" : ""}`} style={{ marginTop: 12 }}><i style={{ width: `${Math.min(100, e.pct)}%`, background: clr }} /></div>
+            <div className="gx-row" style={{ gap: 6, flexWrap: "wrap", marginTop: 10 }}>
+              <span className={`gx-tag ${e.estado === "bad" ? "rose" : e.estado === "warn" ? "amber" : "green"}`}>{e.restante >= 0 ? `quedan ${ars(e.restante)}` : `+${ars(-e.restante)} de más`} · {Math.round(e.pct)}%</span>
+              {isCurrent && e.ritmo === "adelantado" && <span className="gx-tag amber">vas adelantado</span>}
+              {s.topes_mes?.[`${anio}-${mes}`] ? <span className="gx-tag">tope de este mes</span> : null}
+              {e.credito > 0 && <span className="gx-tag">crédito {ars(e.credito)}</span>}
+              <span className="gx-grow" />
+              {e.estado === "bad" && est.some((o) => o.sobre.id !== s.id && o.restante > 0) && <button className="gx-chip" onClick={() => setComp({ destino: s.id, origen: est.find((o) => o.sobre.id !== s.id && o.restante > 0)!.sobre.id, monto: String(Math.ceil(-e.restante)) })}>Compensar</button>}
               {!isCurrent && e.sobrante >= 1 && meta && <button className="gx-chip on" onClick={() => cerrar(s.id, e.sobrante)}>Sobrante {ars(e.sobrante)} → {metas.find((m) => m.id === meta)?.nombre}</button>}
               {e.cerrado > 0 && <span className="gx-tag green">enviado a meta {ars(e.cerrado)}</span>}
+              <button className="gx-chip" onClick={() => setEdit({ ...s, categorias: catsDe(s) })}>Editar</button>
             </div>
+            {(e.prom3 !== null || e.recibido > 0 || e.cedido > 0 || isCurrent) && (
+              <div className="gx-mute" style={{ fontSize: 12, marginTop: 8 }}>
+                {isCurrent && <>Al ritmo actual cerrarías en {ars(e.proyectado)}</>}
+                {e.prom3 !== null && <>{isCurrent ? " · " : ""}promedio 3 meses {ars(e.prom3)}</>}
+                {(e.recibido > 0 || e.cedido > 0) && <> · compensado {e.recibido > 0 ? `+${ars(e.recibido)}` : ""}{e.cedido > 0 ? ` −${ars(e.cedido)}` : ""}</>}
+              </div>)}
           </div>);
       })}
       {est.length === 0 && <div className="gx-note">Todavía no tenés sobres. Creá el primero abajo.</div>}
