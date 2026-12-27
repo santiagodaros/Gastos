@@ -437,6 +437,22 @@ export function makeOps(db: Db, userId: string) {
     return { id: data.id as number };
   }
 
+  async function fijosPagados(mes: Mes) {
+    const r = await db.from("fijos_pagos").select("grupo_id").eq("user_id", userId).eq("anio", mes.anio).eq("mes", mes.mes);
+    return new Set<number>((r.error ? [] : (r.data ?? [])).map((x: any) => x.grupo_id));
+  }
+  /** Marca (o desmarca) un gasto fijo como pagado en un mes de cobro. */
+  async function marcarFijoPagado(q: string, mes: Mes, pagado = true) {
+    const n = norm(q); const fs = (await fijosDelMes(mes)).filter((f: any) => !f.tarjeta_id);
+    const f = fs.find((x: any) => norm(x.nombre) === n) ?? fs.find((x: any) => norm(x.nombre).includes(n) || n.includes(norm(x.nombre)));
+    if (!f) throw new Error(`No encuentro un fijo "${q}" en ${nombreMes(mes.mes)}. Fijos: ${fs.map((x: any) => x.nombre).join(", ")}`);
+    if (pagado) {
+      const { error } = await db.from("fijos_pagos").upsert({ user_id: userId, grupo_id: f.grupo_id, anio: mes.anio, mes: mes.mes, pagado_el: isoYMD(hoyAR()) }, { onConflict: "user_id,grupo_id,anio,mes" });
+      if (error) throw new Error(error.message);
+    } else await db.from("fijos_pagos").delete().eq("user_id", userId).eq("grupo_id", f.grupo_id).eq("anio", mes.anio).eq("mes", mes.mes);
+    return { fijo: f.nombre as string, monto: f.monto as number, moneda: f.moneda as string };
+  }
+
   /** Calendario de pagos y cobros de los próximos N días. */
   async function proximosPagos(dias = 30) {
     const hoy = hoyAR(); const fin = sumarDias(hoy, dias);
@@ -445,10 +461,12 @@ export function makeOps(db: Db, userId: string) {
     const ev: { fecha: string; tipo: string; titulo: string; monto: number; moneda: string; estado: string; nota?: string }[] = [];
     const c0 = mesActual(); const c1 = sumarMes(c0, 1);
     const seen = new Set<string>();
+    const pagadosPorMes = new Map<string, Set<number>>();
+    for (const c of [c0, c1]) pagadosPorMes.set(`${c.anio}-${c.mes}`, await fijosPagados(c));
     for (const c of [c0, c1]) for (const f of await fijosDelMes(c)) {
       if (!f.tarjeta_id && f.dia_pago && !seen.has(`f${f.grupo_id}`)) {
         const d = proximaConDia(f.dia_pago, hoy); const cd = cicloDe(d);
-        if (cd.anio === c.anio && cd.mes === c.mes && dentro(d)) { seen.add(`f${f.grupo_id}`); ev.push({ fecha: isoYMD(d), tipo: "fijo", titulo: f.nombre, monto: f.monto, moneda: f.moneda, estado: "pendiente" }); }
+        if (cd.anio === c.anio && cd.mes === c.mes && dentro(d)) { seen.add(`f${f.grupo_id}`); ev.push({ fecha: isoYMD(d), tipo: "fijo", titulo: f.nombre, monto: f.monto, moneda: f.moneda, estado: pagadosPorMes.get(`${c.anio}-${c.mes}`)?.has(f.grupo_id) ? "pagado" : "pendiente" }); }
       }
       if (f.fin_prueba && !seen.has(`p${f.grupo_id}`)) {
         const d = ymd(f.fin_prueba);
@@ -481,6 +499,6 @@ export function makeOps(db: Db, userId: string) {
   }
 
   return { tarjetas, categorias, cargarGasto, cargarIngreso, borrar, resumenMes, movimientos, sobres, cuotasDelMes, dolar, notificar,
-    metas, depositarMeta, ingresosExtra, crearIngresoExtra, cobrarIngresoExtra, registrarPagoResumen, proximosPagos };
+    marcarFijoPagado, fijosPagados, metas, depositarMeta, ingresosExtra, crearIngresoExtra, cobrarIngresoExtra, registrarPagoResumen, proximosPagos };
 }
 export type Ops = ReturnType<typeof makeOps>;

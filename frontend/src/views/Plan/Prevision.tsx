@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { fijosApi, gastosApi, gastosPorCompra, ingresosExtraApi, pagosResumenApi, planApi, tarjetasApi, type GastoMensual, type IngresoExtra, type PagoResumen, type Tarjeta } from "../../api_client";
+import { fijosApi, fijosPagosApi, gastosApi, gastosPorCompra, ingresosExtraApi, pagosResumenApi, planApi, tarjetasApi, type GastoMensual, type IngresoExtra, type PagoResumen, type Tarjeta } from "../../api_client";
 import { cicloDe, iso, nombreMes, proximoCobro, rangoCiclo, sumarMes } from "../../lib/ciclo";
 import { cuotaEnMes, getActiveFijosForMonth } from "../../lib/finance";
 import { CONFIG_VACIA, type PlanConfig } from "../../lib/plan";
@@ -20,6 +20,7 @@ export default function Prevision() {
   const [tarjetas, setTarjetas] = useState<Tarjeta[]>([]);
   const [gastos, setGastos] = useState<Record<string, GastoMensual[]>>({});
   const [pagos, setPagos] = useState<PagoResumen[]>([]);
+  const [fijosPag, setFijosPag] = useState<{ grupo_id: number; anio: number; mes: number }[]>([]);
   const [extras, setExtras] = useState<IngresoExtra[]>([]);
   const [hist, setHist] = useState<GastoH[]>([]);
   const [oculto, setOculto] = useState<Set<string>>(new Set());
@@ -27,8 +28,8 @@ export default function Prevision() {
   useEffect(() => {
     const ini = rangoCiclo(sumarMes(c0, -4)).desde; const fin = rangoCiclo(c0).hasta;
     Promise.all([planApi.datos(), planApi.getConfig(), tarjetasApi.list(), gastosApi.list(c0.anio, c0.mes), gastosApi.list(c1.anio, c1.mes),
-      pagosResumenApi.list(c0.anio, c0.mes), pagosResumenApi.list(c1.anio, c1.mes), ingresosExtraApi.all(), gastosPorCompra(iso(ini), iso(fin), ini.getFullYear() - 1, fin.getFullYear() + 1)])
-      .then(([dd, c, t, g0, g1, p0, p1, ex, h]) => { setD(dd); setCfg(c); setTarjetas(t); setGastos({ [`${c0.anio}-${c0.mes}`]: g0, [`${c1.anio}-${c1.mes}`]: g1 }); setPagos([...p0, ...p1]); setExtras(ex); setHist(h); })
+      pagosResumenApi.list(c0.anio, c0.mes), pagosResumenApi.list(c1.anio, c1.mes), fijosPagosApi.list(c0.anio, c0.mes), fijosPagosApi.list(c1.anio, c1.mes), ingresosExtraApi.all(), gastosPorCompra(iso(ini), iso(fin), ini.getFullYear() - 1, fin.getFullYear() + 1)])
+      .then(([dd, c, t, g0, g1, p0, p1, fp0, fp1, ex, h]) => { setFijosPag([...fp0, ...fp1]); setD(dd); setCfg(c); setTarjetas(t); setGastos({ [`${c0.anio}-${c0.mes}`]: g0, [`${c1.anio}-${c1.mes}`]: g1 }); setPagos([...p0, ...p1]); setExtras(ex); setHist(h); })
       .catch(() => {});
   }, [c0, c1]);
 
@@ -44,7 +45,7 @@ export default function Prevision() {
         if (f.dia_pago) {
           const fecha = proximaConDia(f.dia_pago, hoy);
           const cf = cicloDe(fecha); // el monto es el de la versión vigente en el mes de cobro en que cae esa fecha
-          if (cf.anio === c.anio && cf.mes === c.mes && enVentana(fecha, hoy) && !ev.some((e) => e.tipo === "fijo" && e.titulo === f.nombre)) ev.push({ fecha, tipo: "fijo", titulo: f.nombre, monto: f.monto, moneda: f.moneda === "USD" ? "USD" : "ARS", estado: "pendiente", nota: `semana ${semanaDelMes(fecha)}` });
+          if (cf.anio === c.anio && cf.mes === c.mes && enVentana(fecha, hoy) && !ev.some((e) => e.tipo === "fijo" && e.titulo === f.nombre)) ev.push({ fecha, tipo: "fijo", titulo: f.nombre, monto: f.monto, moneda: f.moneda === "USD" ? "USD" : "ARS", estado: fijosPag.some((p) => p.grupo_id === f.grupo_id && p.anio === c.anio && p.mes === c.mes) ? "pagado" : "pendiente", nota: `semana ${semanaDelMes(fecha)}` });
         }
       }
       for (const f of fijos) if (f.fin_prueba) { const fp = new Date(f.fin_prueba + "T00:00:00"); if (enVentana(fp, hoy) && !ev.some((e) => e.tipo === "prueba" && e.titulo.endsWith(f.nombre))) ev.push({ fecha: fp, tipo: "prueba", titulo: `Termina la prueba gratis: ${f.nombre}`, monto: f.monto, moneda: f.moneda === "USD" ? "USD" : "ARS", estado: "aviso", nota: "después se cobra; cancelá antes si no la querés" }); }
@@ -84,7 +85,7 @@ export default function Prevision() {
       ev.push({ fecha: null, tipo: "aporte", titulo: `Aporte a ${m.nombre}`, monto, moneda: mon, estado: real >= monto - 0.5 ? "pagado" : "pendiente", nota: real > 0 && real < monto - 0.5 ? `depositaste ${mon === "USD" ? usdC(real) : ars(real)}` : undefined });
     }
     return ev.sort((a, b) => (a.fecha?.getTime() ?? hoy.getTime()) - (b.fecha?.getTime() ?? hoy.getTime()));
-  }, [d, cfg, tarjetas, gastos, pagos, extras, hoy, c0, c1]);
+  }, [d, cfg, tarjetas, gastos, pagos, fijosPag, extras, hoy, c0, c1]);
 
   const rec: Recurrente[] = useMemo(() => d ? detectarRecurrentes(hist, d.fijos.map((f) => f.nombre), c0).filter((r) => !oculto.has(r.clave)) : [], [d, hist, c0, oculto]);
 

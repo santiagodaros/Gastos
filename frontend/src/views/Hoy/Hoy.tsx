@@ -3,16 +3,16 @@ import NotificationBell from "../../components/NotificationBell";
 import { usePeriod } from "../../lib/period";
 import { cuotaEnMes } from "../../lib/finance";
 import { diasHasta, proximoCobro, rangoCiclo, resumenDeCompra, nombreMes, sumarMes } from "../../lib/ciclo";
-import { useState } from "react";
-import { ars, arsC, arsK, fechaCorta, numAR, usdC } from "../../components/gx/format";
+import { ars, arsC, arsK, fechaCorta, usdC } from "../../components/gx/format";
 import type { GxData } from "../../components/gx/useGx";
 import type { Tarjeta } from "../../api_client";
 import { useSobres } from "../../components/gx/useSobres";
 import { Donut } from "../../components/gx/Charts";
+import FijosMes from "../../components/gx/FijosMes";
+import CuentasCard from "../../components/gx/CuentasCard";
 
 export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngresosExtra, onSobres }: { gx: GxData; onVerMovs: () => void; onImportar: () => void; onResumenPagado: () => void; onIngresosExtra: () => void; onSobres: () => void }) {
   const { anio, mes, prev, next, isCurrent } = usePeriod();
-  const [saldoTxt, setSaldoTxt] = useState(() => { try { return localStorage.getItem("gx-saldo-real") ?? ""; } catch { return ""; } });
   const { resumen: r, gastos, tarjetas, cuotas, loading, error } = gx;
   const sob = useSobres(gx, anio, mes);
   if (error) return <div className="gx-card">No se pudo cargar: {error}</div>;
@@ -127,19 +127,11 @@ export default function Hoy({ gx, onVerMovs, onImportar, onResumenPagado, onIngr
           <div className="gx-row" style={{ padding: "5px 0", opacity: 0.85 }}><span className="gx-grow">Reservado en sobres<small className="gx-mute" style={{ display: "block" }}>lo que falta gastar hasta el tope; no cambia «Te queda»</small></span><span className="gx-num">−{arsC(sob.reserva)}</span></div>
           <div className="gx-row" style={{ padding: "5px 0" }}><b className="gx-grow">Libre después de reservar</b><b className="gx-num" style={{ color: disponible - sob.reserva < 0 ? "var(--g-rose)" : undefined }}>{arsC(disponible - sob.reserva)}</b></div>
           <div className="gx-mute" style={{ fontSize: 12 }}>Al ritmo actual de gasto reservarías {arsC(sob.alRitmo)} en vez del tope.</div></>}
-        <label className="gx-lbl">Controlá contra tu plata real</label>
-        <div className="gx-row">
-          <input className="gx-field" style={{ margin: "4px 0" }} inputMode="decimal" placeholder="Plata líquida hoy en cuentas (sin inversiones)" value={saldoTxt}
-            onChange={(e) => { setSaldoTxt(e.target.value); try { localStorage.setItem("gx-saldo-real", e.target.value); } catch { /* sin storage */ } }} />
-        </div>
-        {numAR(saldoTxt) > 0 && (() => {
-          const dif = Math.round((numAR(saldoTxt) - disponible) * 100) / 100;
-          return Math.abs(dif) < 1
-            ? <div className="gx-note">✅ Coincide con tu plata real.</div>
-            : <div className="gx-note amber">Diferencia de <b>{arsC(dif)}</b>: {dif < 0 ? "la app muestra más de lo que tenés (falta cargar un gasto/resumen o sobra un ingreso)." : "tenés más que lo que muestra la app (falta cargar un ingreso o sobra un gasto)."}</div>;
-        })()}
+        <CuentasCard disponible={disponible} />
         </details>
       </div>
+
+      <FijosMes anio={anio} mes={mes} dolar={r.dolar_rate} />
 
       {isCurrent && <div id="hoy-cobro"><RepartoCobro /></div>}
 
