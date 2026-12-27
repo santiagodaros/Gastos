@@ -17,6 +17,7 @@ import {
   norm, parseMonto, sumarMes, ultimoHabil, type Mes, type Tarjeta,
 } from "../_shared/core.ts";
 import { makeTools } from "../_shared/tools.ts";
+import { MONEDA_TOKENS, isNumeric, parseGastoTexto } from "../_shared/captura.ts";
 import { cargarPendiente, conciliarResumen, leerResumen, type Pendiente } from "../_shared/resumen.ts";
 
 const SUPABASE_URL      = Deno.env.get("SUPABASE_URL")!;
@@ -35,7 +36,6 @@ const ops = makeOps(db, APP_USER_ID);
 type Undo = { code: "g" | "c"; id: number };
 type Result = { ok: boolean; text: string; short: string; undo?: Undo };
 
-const isNumeric = (t: string) => parseMonto(t) !== null;
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const mesTxt = (m: Mes) => `${cap(nombreMes(m.mes))} ${m.anio}`;
 
@@ -75,64 +75,12 @@ Una carga por línea para varias de una.
 
 Cada carga te dice <b>en qué mes impacta</b> y trae ↩️ Deshacer.`;
 
-// ── Carga determinística ("nafta 8000 visa 6c ayer") ──────────
-const MONEDA_TOKENS = new Set(["usd", "u$s", "u$d", "us$", "dolar", "dolares"]);
-
-function fechaDe(words: string[]): { fecha?: string; words: string[] } {
-  const h = hoyAR();
-  const rest: string[] = []; let fecha: string | undefined;
-  for (const w of words) {
-    const n = norm(w);
-    if (n === "ayer" || n === "anteayer") {
-      const d = new Date(Date.UTC(h.y, h.m - 1, h.d - (n === "ayer" ? 1 : 2)));
-      fecha = isoYMD({ y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() });
-    } else if (n === "hoy") fecha = isoYMD(h);
-    else rest.push(w);
-  }
-  return { fecha, words: rest };
-}
-
+// ── Carga determinística ("nafta 8000 visa 6c ayer"): ver _shared/captura.ts ──
 async function cargarGasto(tokens: string[]): Promise<Result> {
-  const ts = await ops.tarjetas();
-  let words = [...tokens];
-  // moneda
-  let moneda: "ARS" | "USD" = "ARS";
-  words = words.filter((w) => { if (MONEDA_TOKENS.has(norm(w))) { moneda = "USD"; return false; } return true; });
-  // fecha relativa
-  const f = fechaDe(words); words = f.words;
-  // cuotas: "6c", "6x", "x6", "en 6 cuotas", "6 cuotas"
-  let cuotas = 1;
-  const out: string[] = [];
-  for (let i = 0; i < words.length; i++) {
-    const n = norm(words[i]);
-    let m = n.match(/^(\d{1,2})(c|x|cuotas?)$/) ?? n.match(/^[cx](\d{1,2})$/);
-    if (m) { cuotas = parseInt(m[1]); continue; }
-    if (/^\d{1,2}$/.test(n) && /^cuotas?$/.test(norm(words[i + 1] ?? ""))) { cuotas = parseInt(n); i++; continue; }
-    if (n === "en" && /^cuotas?$/.test(norm(words[i + 2] ?? "")) && /^\d{1,2}$/.test(norm(words[i + 1] ?? ""))) { cuotas = parseInt(words[i + 1]); i += 2; continue; }
-    out.push(words[i]);
-  }
-  words = out;
-  // tarjeta: "con visa", "visa", "efectivo"
-  let tarjeta: Tarjeta | undefined; let medioTxt: string | undefined;
-  const sin: string[] = [];
-  for (let i = 0; i < words.length; i++) {
-    const n = norm(words[i]);
-    if (n === "efectivo" || n === "debito") { medioTxt = n; continue; }
-    if (n === "con" && words[i + 1]) { const t = matchTarjeta(words[i + 1], ts); if (t) { tarjeta = t; i++; continue; } }
-    const t = n.length >= 3 ? ts.find((x) => norm(x.nombre) === n || norm(x.nombre).split(/\s+/).includes(n)) : undefined;
-    if (t && !tarjeta) { tarjeta = t; continue; }
-    sin.push(words[i]);
-  }
-  words = sin;
-  // monto
-  let monto: number | null = null;
-  const rest: string[] = [];
-  for (const t of words) { if (monto === null && isNumeric(t)) monto = parseMonto(t); else rest.push(t); }
-  if (monto === null || monto <= 0) return { ok: false, text: "⚠️ No encontré el monto. Ej: <code>nafta 8000</code>", short: "sin monto" };
-
-  const cats = await ops.categorias();
-  const { categoria, usedIndex } = matchCategoria(rest, cats);
-  const detalle = rest.filter((_, i) => i !== usedIndex).join(" ").trim();
+  const p = await parseGastoTexto(ops, tokens);
+  if (!p.ok) return { ok: false, text: "⚠️ No encontré el monto. Ej: <code>nafta 8000</code>", short: "sin monto" };
+  const { monto, detalle, categoria, moneda, cuotas, fecha: fechaP, tarjeta, medioTxt } = p.gasto;
+  const f = { fecha: fechaP };
   try {
     const r = await ops.cargarGasto({ monto, detalle: detalle || undefined, categoria, moneda, tarjeta: tarjeta?.nombre ?? medioTxt, cuotas, fecha: f.fecha }, "Telegram");
     const mf = fmtMonto(monto, moneda);
