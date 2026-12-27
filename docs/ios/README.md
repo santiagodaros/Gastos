@@ -22,11 +22,17 @@ En el Atajo activá **Mostrar en la hoja de compartir** (tipos: Texto, URL). Des
 ## 5. Widget de «Te queda» y sobres
 `gastos-widget.js` en esta carpeta, con la app **Scriptable**. Funciona en pantalla de inicio (chico y mediano) y en la de bloqueo (inline y rectangular). Se actualiza cada ~15 min.
 
-## 5b. Captura desde una captura de pantalla (sirve con cualquier banco o billetera)
-Si tu banco no manda SMS, sacá captura de la notificación o del movimiento y mandala al Atajo:
-1. Atajo nuevo «Gasto desde captura» con **Mostrar en la hoja de compartir** (tipo Imágenes).
-2. Acciones: **Extraer texto de la imagen** → **Obtener contenido de URL** (POST al endpoint, cuerpo JSON `texto` = el texto extraído y `pendiente` = verdadero, encabezado `Authorization: Bearer <token>`) → **Mostrar resultado** del campo `mensaje`.
-3. Resultado: el consumo queda en «Por confirmar» y lo confirmás con un toque.
+## 5b. Gasto desde una captura (cualquier pantalla de un gasto)
+Sirve para la notificación de Mercado Pago o Galicia, el detalle de una compra en Mercado Libre, un ticket o un comprobante. Un modelo con visión lee el **total pagado** y el consumo queda en «Por confirmar». Requiere `ANTHROPIC_API_KEY` en los secretos de Supabase.
+
+Atajo «Gasto desde captura» (en la hoja de compartir, solo imágenes). Acciones:
+1. **Convert Image** → JPEG.
+2. **Resize Image** → ancho 1000.
+3. **Base64 Encode** (sin saltos de línea).
+4. **Get Contents of URL**: POST al endpoint, encabezado `Authorization: Bearer <token>`, cuerpo JSON con `imagen` = el resultado de Base64.
+5. **Get Dictionary Value** `mensaje` → **Show Result**.
+
+Uso: captura de la notificación o de la pantalla del gasto → Compartir → «Gasto desde captura» (recortar no hace falta, pero ayuda si hay mucho ruido). Sin clave, el atajo avisa que falta activarla; mientras tanto se puede usar la lectura de texto (`Extract Text from Image` y `texto` + `pendiente`).
 
 ## 5c. Mails de consumo
 Los mails no se pueden leer desde Atajos. `../gmail/captura.gs` es un Apps Script para tu cuenta de Google que manda a la bandeja los mails que coincidan con una búsqueda.
