@@ -69,7 +69,7 @@ Una carga por línea para varias de una.
 
 💰 <code>ingreso sueldo 500000</code>
 🧾 <code>cuota heladera 15000 12</code> (cuotas ya en curso)
-📎 Foto/PDF con el monto en el epígrafe.
+📎 Foto de un ticket sin texto: lo leo y lo cargo (con modo inteligente). Con monto en el epígrafe, lo uso tal cual.
 
 📊 /mes · /hoy · /sobres · /cuotas · /proximos · /metas · /ultimo · /tarjetas · /ayuda
 
@@ -193,9 +193,39 @@ async function handleResumen(msg: any, chatId: number): Promise<boolean> {
   }
 }
 
+
+/** Foto de un ticket/comprobante sin epígrafe: Claude lee comercio, monto y fecha y se carga como gasto (con Deshacer). */
+async function handleTicket(msg: any, chatId: number) {
+  try {
+    const fileId: string = msg.photo[msg.photo.length - 1].file_id;
+    const bytes = await descargarTelegram(fileId);
+    if (!bytes) throw new Error("no pude bajar la foto");
+    let bin = ""; for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    const cats = (await ops.categorias()).map((c) => c.nombre);
+    const hoy = isoYMD(hoyAR());
+    const r = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST", headers: { "x-api-key": ANTHROPIC_KEY, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: LLM_MODEL, max_tokens: 300, messages: [{ role: "user", content: [
+        { type: "image", source: { type: "base64", media_type: "image/jpeg", data: btoa(bin) } },
+        { type: "text", text: `Es la foto de un ticket o comprobante de compra. Respondé SOLO un JSON: {"comercio":string,"monto":number,"moneda":"ARS"|"USD","fecha":"YYYY-MM-DD"|null,"categoria":string|null}. El monto es el TOTAL pagado (número, sin símbolos). categoria debe ser una de: ${cats.join(", ")} (o null). Hoy es ${hoy}. Si no es un ticket legible, respondé {"error":"motivo"}.` },
+      ] }] }),
+    });
+    const data = await r.json();
+    const txt: string = data?.content?.[0]?.text ?? "";
+    const j = JSON.parse(txt.slice(txt.indexOf("{"), txt.lastIndexOf("}") + 1));
+    if (j.error || !(j.monto > 0)) { await sendMessage(chatId, `🧾 No pude leer el total del ticket${j.error ? ` (${esc(String(j.error))})` : ""}. Reenvialo con el monto en el epígrafe, ej: <code>12500 super</code>`); return; }
+    const categoria = cats.includes(j.categoria) ? j.categoria : matchCategoria([String(j.comercio ?? "")], await ops.categorias()).categoria;
+    const comprobante = await uploadComprobante(fileId);
+    const g = await ops.cargarGasto({ monto: Number(j.monto), detalle: String(j.comercio ?? "").slice(0, 60) || undefined, categoria, moneda: j.moneda === "USD" ? "USD" : "ARS", fecha: /^\d{4}-\d{2}-\d{2}$/.test(j.fecha ?? "") ? j.fecha : undefined }, "Telegram");
+    if (comprobante) await db.from("gastos_mensuales").update({ comprobante_url: comprobante }).eq("id", g.id);
+    await sendMessage(chatId, `🧾 <b>Leí el ticket</b>: ${esc(String(j.comercio ?? "—"))} · ${fmtMonto(Number(j.monto), j.moneda === "USD" ? "USD" : "ARS")} · ${esc(g.categoria)}\n📅 <b>Impacta en ${mesTxt(g.impacto.mes)}</b>${comprobante ? " · 📎 comprobante guardado" : ""}\n<i>Si algo no coincide, tocá Deshacer y cargalo a mano.</i>`, undoKb("g", g.id));
+  } catch (e) { await sendMessage(chatId, `⚠️ No pude leer el ticket (${esc((e as Error).message)}). Reenvialo con el monto en el epígrafe.`); }
+}
+
 async function handleComprobante(msg: any, chatId: number) {
   if (await handleResumen(msg, chatId)) return;
   const caption = (msg.caption ?? "").trim();
+  if (!caption && msg.photo && ANTHROPIC_KEY) { await handleTicket(msg, chatId); return; }
   if (!caption) { await sendMessage(chatId, "📎 Recibí el comprobante. Reenvialo con el monto en el epígrafe, ej: <code>50000 alquiler</code>"); return; }
   let tokens: string[] = caption.split(/\s+/);
   let medio: string | undefined;
@@ -419,6 +449,26 @@ async function runDailyChecks() {
     const r = await ops.resumenMes(mesAyer);
     await alertar(chatId, "alerta_cierre", mesAyer.anio * 100 + mesAyer.mes, "Cerró el mes",
       `📅 <b>Cerró ${nombreMes(mesAyer.mes)} ${mesAyer.anio}</b>\nIngresos: <b>${fmtArs(r.ingresos)}</b>\nGastos: <b>${fmtArs(r.total)}</b> (fijos ${fmtArs(r.fijos)} · mensuales ${fmtArs(r.mensuales)} · cuotas ${fmtArs(r.cuotas)})\nTe quedó: <b>${fmtArs(r.balance)}</b>\nCerralo en la app: Plan → Cierre del mes.`);
+  }
+
+  // 5) Resumen semanal (domingos): lo gastado en la semana, en qué, sobres y próximos pagos
+  if (new Date(Date.UTC(h.y, h.m - 1, h.d)).getUTCDay() === 0) {
+    const desde = isoYMD((() => { const d = new Date(Date.UTC(h.y, h.m - 1, h.d - 6)); return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1, d: d.getUTCDate() }; })());
+    const { data: sem } = await db.from("gastos_mensuales").select("monto, moneda, categoria").eq("user_id", APP_USER_ID).gte("fecha", desde).lte("fecha", isoYMD(h));
+    const rate = await ops.dolar();
+    const porCat = new Map<string, number>();
+    for (const g of sem ?? []) porCat.set(g.categoria, (porCat.get(g.categoria) ?? 0) + (g.moneda === "USD" ? g.monto * rate : g.monto));
+    const total = [...porCat.values()].reduce((a, b) => a + b, 0);
+    const top = [...porCat.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+    const r = await ops.resumenMes(mes);
+    const sob = (await ops.sobres(mes)).filter((x: any) => x.pct >= 80).sort((a: any, b: any) => b.pct - a.pct).slice(0, 3);
+    const prox = (await ops.proximosPagos(7)).filter((x: any) => x.estado === "pendiente" && x.tipo !== "cobro" && x.tipo !== "a_cobrar").slice(0, 3);
+    let t = `🗓️ <b>Tu semana</b>\nGastaste <b>${fmtArs(total)}</b> en ${sem?.length ?? 0} movimientos.`;
+    if (top.length) t += `\n${top.map(([c, v]) => `• ${esc(c)} ${fmtArs(v)}`).join("\n")}`;
+    t += `\n\n💰 Te ${r.balance >= 0 ? "queda" : "excediste en"} <b>${fmtArs(Math.abs(r.balance))}</b> en ${nombreMes(mes.mes)}.`;
+    if (sob.length) t += `\n${sob.map((x: any) => `${x.estado === "rojo" ? "🔴" : "🟡"} ${esc(x.sobre)} ${x.pct}%`).join(" · ")}`;
+    if (prox.length) t += `\n\n📌 Esta semana: ${prox.map((x: any) => `${esc(x.titulo)} (${x.fecha.slice(8)}/${x.fecha.slice(5, 7)})`).join(" · ")}`;
+    await alertar(chatId, "resumen_semanal", h.y * 10000 + h.m * 100 + h.d, "Tu semana", t);
   }
 }
 

@@ -2,7 +2,7 @@
 // Endpoint de captura rápida para Siri/Atajos (iPhone), Tasker/HTTP Shortcuts (Android) o cualquier botón.
 //
 //   POST /functions/v1/captura        {"texto":"3500 café"}  →  carga el gasto
-//   GET  /functions/v1/captura?q=resumen   →  «te queda», sobres pasados y próximos pagos (para widgets)
+//   GET  /functions/v1/captura?q=resumen|proximos|widget   →  «te queda», sobres y próximos pagos (widget = payload compacto)
 //
 // Seguridad: usa la service_role key, así que exige un token largo propio (CAPTURA_TOKEN, ≥24 caracteres):
 //   · Authorization: Bearer <CAPTURA_TOKEN>   (recomendado)
@@ -49,7 +49,22 @@ Deno.serve(async (req) => {
       });
     }
     if (q === "proximos") return json(await ops.proximosPagos(14));
-    return json({ error: "q desconocido (resumen | proximos)" }, 400);
+    // Payload compacto para widgets (Scriptable en iPhone, KWGT en Android) y pantalla de bloqueo
+    if (q === "widget") {
+      const m = mesActual();
+      const [r, sob, prox] = await Promise.all([ops.resumenMes(m), ops.sobres(m), ops.proximosPagos(14)]);
+      const sig = prox.find((p: any) => p.estado === "pendiente" && p.tipo !== "cobro" && p.tipo !== "a_cobrar" && p.tipo !== "fin_prueba");
+      const peor = [...sob].sort((a: any, b: any) => b.pct - a.pct)[0];
+      return json({
+        mes: cap(nombreMes(m.mes)), te_queda: Math.round(r.balance), te_queda_txt: fmtMonto(Math.round(r.balance), "ARS"),
+        gastado: Math.round(r.total), ingresos: Math.round(r.ingresos),
+        sobres: sob.map((s: any) => ({ sobre: s.sobre, pct: s.pct, queda: s.queda, estado: s.estado })),
+        sobre_critico: peor ? { sobre: peor.sobre, pct: peor.pct, estado: peor.estado } : null,
+        proximo_pago: sig ? { titulo: sig.titulo, fecha: sig.fecha, monto: Math.round(sig.monto), moneda: sig.moneda } : null,
+        actualizado: new Date().toISOString(),
+      });
+    }
+    return json({ error: "q desconocido (resumen | proximos | widget)" }, 400);
   }
 
   if (req.method !== "POST") return json({ error: "método no permitido" }, 405);
