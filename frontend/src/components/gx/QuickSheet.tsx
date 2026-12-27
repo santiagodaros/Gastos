@@ -4,12 +4,13 @@ import { hoyISO, mesDeImpacto, nombreMes, parseISO, resumenDeCompra } from "../.
 import { useToast } from "../Toast";
 import { ars } from "./format";
 import ImpactoCompra from "./ImpactoCompra";
+import { actualizarBadge, encolar, esErrorDeRed } from "../../lib/cola";
 import type { GxData } from "./useGx";
 
 /** Hoja de carga rápida: "3500 café" y listo. Calcula sola a qué mes de cobro impacta. */
-export default function QuickSheet({ gx, onClose, onSaved }: { gx: GxData; onClose: () => void; onSaved: () => void }) {
+export default function QuickSheet({ gx, onClose, onSaved, inicial = "" }: { gx: GxData; onClose: () => void; onSaved: () => void; inicial?: string }) {
   const toast = useToast();
-  const [txt, setTxt] = useState("");
+  const [txt, setTxt] = useState(inicial);
   const [usd, setUsd] = useState(false);
   const [cat, setCat] = useState<string>("");
   const [medio, setMedio] = useState<"efectivo" | "debito" | number>("debito"); // número = id tarjeta crédito
@@ -46,23 +47,31 @@ export default function QuickSheet({ gx, onClose, onSaved }: { gx: GxData; onClo
       const base = parsed.nombre || categoria;
       const nombre = base.charAt(0).toUpperCase() + base.slice(1);
       if (tarjeta && cuotas > 1) {
-        await cuotasApi.create({
+        const bodyCuota = {
           nombre, monto_cuota: Math.round((parsed.monto / cuotas) * 100) / 100, cuota_actual: 1, total_cuotas: cuotas,
           mes_inicio: impacto.mes, anio_inicio: impacto.anio, activa: 1, moneda, tarjeta_id: tarjeta.id, categoria, nota: null,
-        });
+        };
+        try { await cuotasApi.create(bodyCuota); }
+        catch (e) { if (esErrorDeRed(e)) { actualizarBadge(encolar({ tipo: "cuota", body: bodyCuota })); toast.success("Sin conexión: quedó guardado en el teléfono y se sube solo"); onSaved(); return; } throw e; }
       } else {
         const ajeno = dividir && !(cuotas > 1) ? Math.min(parsed.monto, Number(devuelven.replace(/\./g, "").replace(",", ".")) || 0) : 0;
-        const nuevo = (n: string, monto: number, c: string) => gastosApi.create({
-          mes: impacto.mes, anio: impacto.anio, nombre: n, monto, categoria: c, moneda, nota: null, fecha,
-          tarjeta_id: tarjeta?.id ?? null, verificado: false,
-          medio: typeof medio === "number" ? "credito" : medio, comprobante_url: null,
-        });
+        const nuevo = async (n: string, monto: number, c: string) => {
+          const body = {
+            mes: impacto.mes, anio: impacto.anio, nombre: n, monto, categoria: c, moneda, nota: null, fecha,
+            tarjeta_id: tarjeta?.id ?? null, verificado: false,
+            medio: typeof medio === "number" ? "credito" : medio, comprobante_url: null,
+          };
+          try { await gastosApi.create(body); }
+          catch (e) { if (esErrorDeRed(e) && !(ajeno > 0)) { actualizarBadge(encolar({ tipo: "gasto", body })); sinRed = true; } else throw e; }
+        };
+        let sinRed = false;
         if (ajeno > 0) {
           // mi parte va a la categoría (cuenta para el sobre); la de terceros queda aparte y como «a cobrar»
           if (parsed.monto - ajeno > 0) await nuevo(nombre, parsed.monto - ajeno, categoria);
           await nuevo(`${nombre} (parte de ${quien.trim() || "otros"})`, ajeno, "A cobrar (amigas)");
           await ingresosExtraApi.create({ mes: impacto.mes, anio: impacto.anio, nombre: `A cobrar: ${nombre}${quien.trim() ? ` (${quien.trim()})` : ""}`, monto: ajeno, moneda, fecha_esperada: null, cobrado: false, fecha_cobro: null, reparto: null });
         } else await nuevo(nombre, parsed.monto, categoria);
+        if (sinRed) { toast.success("Sin conexión: quedó guardado en el teléfono y se sube solo"); onSaved(); return; }
       }
       toast.success(tarjeta && cuotas > 1 ? `Guardado: ${cuotas} cuotas desde ${nombreMes(impacto.mes)}` : `Guardado en ${nombreMes(impacto.mes)}`);
       onSaved();

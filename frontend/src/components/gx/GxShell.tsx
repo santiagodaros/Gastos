@@ -1,6 +1,8 @@
 import { Suspense, lazy, useEffect, useState } from "react";
 import { House, Receipt, ChartNoAxesCombined, PiggyBank, ClipboardCheck, Upload, ShoppingBag, Globe, Wallet, CalendarClock, CreditCard, Banknote, History, FileText, Settings, Ellipsis, LogOut, ChevronRight, type LucideIcon } from "lucide-react";
 import { NavContext } from "../../lib/nav";
+import { actualizarBadge, pendientes, vaciar } from "../../lib/cola";
+import { useToast } from "../Toast";
 import { PeriodProvider, usePeriod } from "../../lib/period";
 import { useAuth } from "../../lib/auth";
 import { useTheme } from "../../lib/theme";
@@ -80,6 +82,9 @@ function Inner({ renderLegacy }: Props) {
   const [view, setView] = useState<GxView>("hoy");
   const [mobileMore, setMobileMore] = useState(false); // en celular, «Más» abre la lista
   const [sheet, setSheet] = useState(false);
+  const [inicialSheet, setInicialSheet] = useState("");
+  const [pend, setPend] = useState(pendientes());
+  const toast = useToast();
   const [importando, setImportando] = useState(false);
   const [pagando, setPagando] = useState(false);
   const [extras, setExtras] = useState(false);
@@ -98,6 +103,30 @@ function Inner({ renderLegacy }: Props) {
     setView(v === "metas" ? "ahorro" : v === "dashboard" ? "hoy" : v);
   };
   const pick = (v: GxView) => { setMobileMore(false); setView(v); };
+
+  // Atajos del ícono y «Compartir hacia Gastos»: /?accion=gasto · /?accion=sobres · /?text=…
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const accion = q.get("accion");
+    const compartido = [q.get("title"), q.get("text")].filter(Boolean).join(" ").replace(/https?:\/\/\S+/g, "").trim().slice(0, 90);
+    if (accion === "gasto" || compartido) { setInicialSheet(compartido); setSheet(true); }
+    if (accion === "sobres") setView("sobres");
+    if (accion || q.has("title") || q.has("text") || q.has("url")) window.history.replaceState(null, "", window.location.pathname);
+  }, []);
+
+  // Cargas hechas sin conexión: se suben solas al volver la red o al abrir la app
+  useEffect(() => {
+    const subir = async () => {
+      if (pendientes() === 0) { setPend(0); actualizarBadge(0); return; }
+      const r = await vaciar(); setPend(r.quedan);
+      if (r.subidas > 0) { toast.success(r.subidas === 1 ? "Se subió 1 carga que estaba pendiente" : `Se subieron ${r.subidas} cargas que estaban pendientes`); gx.reload(); }
+    };
+    const visible = () => { if (!document.hidden) subir(); };
+    subir();
+    window.addEventListener("online", subir); document.addEventListener("visibilitychange", visible);
+    return () => { window.removeEventListener("online", subir); document.removeEventListener("visibilitychange", visible); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Hoy: el rail muestra solo los bloques que existen y marca el que está a la vista.
   useEffect(() => {
@@ -160,7 +189,7 @@ function Inner({ renderLegacy }: Props) {
   return (
     <NavContext.Provider value={go}>
       <div className="gx">
-        <div className="gx-wrap"><Suspense fallback={<div className="gx-empty">Cargando…</div>}>{body}</Suspense></div>
+        <div className="gx-wrap">{pend > 0 && <div className="gx-note amber">{pend} {pend === 1 ? "carga pendiente" : "cargas pendientes"} de subir: se envían solas cuando haya conexión.</div>}<Suspense fallback={<div className="gx-empty">Cargando…</div>}>{body}</Suspense></div>
         {!MORE_IDS.has(view) && !mobileMore && view !== "ahorro" && <button className="gx-fab" aria-label="Cargar gasto" onClick={() => setSheet(true)}>+</button>}
         <nav className="gx-tabs" aria-label="Navegación">
           <div className="gx-brand gx-only-desk">Gastos</div>
@@ -180,7 +209,7 @@ function Inner({ renderLegacy }: Props) {
         {pagando && <PagoResumenSheet anio={anio} mes={mes} tarjetas={gx.tarjetas} gastos={gx.gastos} onClose={() => setPagando(false)} onSaved={() => gx.reload()} />}
         {extras && <IngresosExtraSheet anio={anio} mes={mes} onClose={() => setExtras(false)} onSaved={() => gx.reload()} />}
         {importando && <ImportResumen anio={anio} mes={mes} onClose={() => setImportando(false)} onApplied={() => gx.reload()} />}
-        {sheet && <QuickSheet gx={gx} onClose={() => setSheet(false)} onSaved={() => { setSheet(false); gx.reload(); }} />}
+        {sheet && <QuickSheet gx={gx} inicial={inicialSheet} onClose={() => { setSheet(false); setInicialSheet(""); }} onSaved={() => { setSheet(false); setInicialSheet(""); setPend(pendientes()); gx.reload(); }} />}
         </Suspense>
       </div>
     </NavContext.Provider>
