@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { fijosApi, categoriasApi, tarjetasApi, type GastoFijo, type GastoFijoCreate, type Categoria, type Tarjeta } from "../../api_client";
+import { fijosApi, fijosPagosApi, categoriasApi, tarjetasApi, type GastoFijo, type GastoFijoCreate, type Categoria, type Tarjeta } from "../../api_client";
 import { getCotizacionDolar } from "../../lib/finance";
 import { Card } from "../../components/Card";
 import { Modal } from "../../components/Modal";
@@ -45,6 +45,14 @@ export default function Fijos() {
   const [alcanceDel, setAlcanceDel] = useState<"mes" | "adelante" | "todo">("adelante");
   const periodoTxt = `${nombreMes(mes)} ${anio}`;
   const [deleting, setDeleting] = useState(false);
+  const [pagados, setPagados] = useState<Set<number>>(new Set());
+  useEffect(() => { fijosPagosApi.list(anio, mes).then((l) => setPagados(new Set(l.map((x) => x.grupo_id)))); }, [anio, mes]);
+  async function alternarPago(item: GastoFijo) {
+    const ya = pagados.has(item.grupo_id);
+    try { if (ya) await fijosPagosApi.desmarcar(item.grupo_id, anio, mes); else await fijosPagosApi.marcar(item.grupo_id, anio, mes);
+      setPagados((p) => { const n = new Set(p); if (ya) n.delete(item.grupo_id); else n.add(item.grupo_id); return n; }); }
+    catch (e) { setError(e instanceof Error ? e.message : "No se pudo guardar"); }
+  }
 
 
   function load() {
@@ -157,7 +165,8 @@ export default function Fijos() {
               {items.map((item) => (
                 <tr key={item.id} style={{ opacity: item.activo ? 1 : 0.45 }}>
                   <td>
-                    <span style={{ color: "var(--text-primary)", fontWeight: "var(--font-medium)" }}>{item.nombre}</span>
+                    <span style={{ color: "var(--text-primary)", fontWeight: "var(--font-medium)" }}>{categorias.find((c) => c.nombre === item.categoria)?.icono ?? ""} {item.nombre}</span>
+                    {item.dia_pago ? <div style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)", marginTop: 2 }}>día {item.dia_pago}</div> : null}
                     {item.tarjeta_id ? <div style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)", marginTop: 2 }}>💳 {tarjetas.find((t) => t.id === item.tarjeta_id)?.nombre ?? "Tarjeta"}</div> : null}
                     {item.nota && <div style={{ fontSize: "var(--text-xs)", color: "var(--text-muted)", marginTop: 2 }}>{item.nota}</div>}
                   </td>
@@ -165,6 +174,10 @@ export default function Fijos() {
                     <span className={`badge ${item.activo ? "badge--positive" : "badge--neutral"}`}>
                       {item.activo ? "Activo" : "Inactivo"}
                     </span>
+                    {item.activo === 1 && !item.tarjeta_id && item.monto > 0 && (
+                      <button type="button" className={`badge ${pagados.has(item.grupo_id) ? "badge--positive" : "badge--neutral"}`} style={{ marginLeft: 6, cursor: "pointer", border: 0 }} onClick={() => alternarPago(item)}>
+                        {pagados.has(item.grupo_id) ? "✓ Pagado" : "Marcar pagado"}
+                      </button>)}
                   </td>
                   <td className="num">{fmt(item.monto, item.moneda)}</td>
                   <td>

@@ -143,6 +143,7 @@ export interface Posicion {
   cantidad: number;
   precio_compra: number;     // PPC por unidad (bonos/ON: por 100 VN)
   moneda: string;
+  tna?: number | null;       // TNA % estimada de la posición (para la tasa ponderada de la meta)
 }
 export type PosicionCreate = Omit<Posicion, "id">;
 
@@ -715,6 +716,11 @@ export const cuotasApi = {
 const META_COLS = "id, nombre, objetivo, acumulado, fecha_limite, prioridad, activa, tasa_rendimiento, tipo, aporte_mensual, moneda";
 
 export const metasApi = {
+  /** Fija la TNA de la meta (p. ej. la ponderada de su cartera). */
+  setTna: async (id: number, tna: number): Promise<void> => {
+    const { error } = await supabase.from("metas_ahorro").update({ tasa_rendimiento: tna }).eq("id", id);
+    if (error) throw new Error(error.message);
+  },
   list: async (): Promise<MetaAhorro[]> => {
     const { data, error } = await supabase
       .from("metas_ahorro").select(META_COLS).order("prioridad", { ascending: false });
@@ -1057,7 +1063,7 @@ export async function depositosPorMeta(): Promise<Map<number, Map<string, number
 
 // ─── Posiciones (cartera de cada meta) ────────────────────────────────────────
 
-const POS_COLS = "id, meta_id, tipo, ticker, nombre, cantidad, precio_compra, moneda";
+const POS_COLS = "id, meta_id, tipo, ticker, nombre, cantidad, precio_compra, moneda, tna";
 
 export const posicionesApi = {
   list: async (): Promise<Posicion[]> => {
