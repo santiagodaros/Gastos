@@ -19,9 +19,18 @@ En el Atajo activá **Mostrar en la hoja de compartir** (tipos: Texto, URL). Des
 ## 5. Widget de «Te queda» y sobres
 `gastos-widget.js` en esta carpeta, con la app **Scriptable**. Funciona en pantalla de inicio (chico y mediano) y en la de bloqueo (inline y rectangular). Se actualiza cada ~15 min.
 
+## 5b. Captura desde una captura de pantalla (sirve con cualquier banco o billetera)
+Si tu banco no manda SMS, sacá captura de la notificación o del movimiento y mandala al Atajo:
+1. Atajo nuevo «Gasto desde captura» con **Mostrar en la hoja de compartir** (tipo Imágenes).
+2. Acciones: **Extraer texto de la imagen** → **Obtener contenido de URL** (POST al endpoint, cuerpo JSON `texto` = el texto extraído y `pendiente` = verdadero, encabezado `Authorization: Bearer <token>`) → **Mostrar resultado** del campo `mensaje`.
+3. Resultado: el consumo queda en «Por confirmar» y lo confirmás con un toque.
+
+## 5c. Mails de consumo
+Los mails no se pueden leer desde Atajos. `../gmail/captura.gs` es un Apps Script para tu cuenta de Google que manda a la bandeja los mails que coincidan con una búsqueda.
+
 ## 6. Automatizaciones (la parte «sin tocar nada»)
 Atajos → Automatización → **+**:
-- **Mensaje** que contenga «compra» (o el texto que manda tu banco por SMS) → ejecutar «Anotá gasto» con el *Mensaje*. Como el texto parece el aviso de un consumo, **no se carga solo: queda en «Por confirmar»** (tarjeta Hoy de la app y botones ✅/🗑️ en Telegram). En iOS 17+ la automatización puede correr sin pedir confirmación. Funciona solo con SMS/iMessage, no con mails ni notificaciones de apps.
+- **Mensaje** que contenga «compra» (solo si tu banco manda SMS; si no, usá 5b o 5c) → ejecutar «Anotá gasto» con el *Mensaje*. Como el texto parece el aviso de un consumo, **no se carga solo: queda en «Por confirmar»** (tarjeta Hoy de la app y botones ✅/🗑️ en Telegram). En iOS 17+ la automatización puede correr sin pedir confirmación. Funciona solo con SMS/iMessage, no con mails ni notificaciones de apps.
   - Para forzar la bandeja con cualquier texto, mandá `{"texto": "…", "pendiente": true}`; para cargar directo un texto que parece aviso, `"pendiente": false`.
 - **Hora del día** (21:00) → abrir la app para repasar el día.
 - **Transacción de Wallet**: si pagás con Apple Pay, dispara con comercio y monto (depende de que tu tarjeta esté en Wallet).
